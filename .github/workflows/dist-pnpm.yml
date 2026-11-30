@@ -57,15 +57,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6.4.0
         with:
-          node-version: "<24.16.0" # Workaround for the Node.js bug
+          node-version: "26"
           package-manager-cache: false
           cache: "pnpm"
-
-        # - Node.js bug
-        #   - Node 24.16.0: extract-zip hangs extracting
-        #     https://github.com/nodejs/node/issues/63487
-        #   - [Regression]: Browsers install stuck on Playwright < 1.60.0
-        #     https://github.com/microsoft/playwright/issues/40998#issuecomment-4543917232
 
       - name: Install dependencies
         run: |
