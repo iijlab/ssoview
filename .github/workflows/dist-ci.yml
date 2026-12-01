@@ -18,6 +18,9 @@ on:
       - "package.json"
       - "pnpm-*.yaml"
       - "tsconfig*.json"
+      - ".github/workflows/**"
+      - "*.config.ts"
+      - "*.config.js"
 
   # including PR merged event
   push:
@@ -31,6 +34,9 @@ on:
       - "package.json"
       - "pnpm-*.yaml"
       - "tsconfig*.json"
+      - ".github/workflows/**"
+      - "*.config.ts"
+      - "*.config.js"
 
   workflow_dispatch:
 
