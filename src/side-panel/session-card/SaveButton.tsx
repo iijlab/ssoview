@@ -37,12 +37,19 @@ const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
       }),
     );
     console.debug(`[${tabId}]: Create download URL:`, downloadUrl);
-    await chrome.downloads.download({
-      url: downloadUrl,
-      filename: `${id}.json`,
-      saveAs: true,
-    });
-    URL.revokeObjectURL(downloadUrl); // Releases an existing object URL
+    // React does not await this handler, so an exception here would be an unhandled rejection.
+    try {
+      await chrome.downloads.download({
+        url: downloadUrl,
+        filename: `${id}.json`,
+        saveAs: true,
+      });
+    } catch (err) {
+      console.error(`[${tabId}]: Failed to download:`, err);
+      notifyError({ title: "Failed to save.", error: err });
+    } finally {
+      URL.revokeObjectURL(downloadUrl); // Releases an existing object URL
+    }
   };
 
   return (

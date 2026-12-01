@@ -10,6 +10,7 @@ import { SaveButton } from "@/side-panel/session-card/SaveButton.tsx";
 import { RemoveButton } from "@/side-panel/session-card/RemoveButton.tsx";
 import type { SessionCardProps } from "@/side-panel/session-card/props.ts";
 import { EllipsisTooltip } from "@/side-panel/session-card/EllipsisTooltip.tsx";
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 
 const SessionCardItem = ({ itemKey, itemVal }: { itemKey: string; itemVal: string }) => {
   return (
@@ -34,6 +35,7 @@ const SessionCard = ({
   setSessionSummaries,
   testId,
 }: SessionCardProps) => {
+  const notifyError = useErrorNotification();
   let saveButtonTestId, removeButtonTestId;
   let saveButtonBoundaryTestId, removeButtonBoundaryTestId;
   if (testId) {
@@ -46,8 +48,14 @@ const SessionCard = ({
   const sxProps = { ...sx } as const;
 
   const onClickMore = async () => {
-    const tab = await chrome.tabs.create({ url: `report.html?tabId=${tabId}&sessionId=${id}` });
-    console.info("create extension tab:", tab.id);
+    // React does not await this handler, so an exception here would be an unhandled rejection.
+    try {
+      const tab = await chrome.tabs.create({ url: `report.html?tabId=${tabId}&sessionId=${id}` });
+      console.info("create extension tab:", tab.id);
+    } catch (err) {
+      console.error(`[${tabId}]: Failed to create extension tab:`, err);
+      notifyError({ title: "Failed to open the report.", error: err });
+    }
   };
 
   return (

@@ -6,7 +6,7 @@
 import { SaveButton } from "@/side-panel/session-card/SaveButton.tsx";
 
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
@@ -81,5 +81,24 @@ describe("SaveButton", () => {
       expect.objectContaining(errDumpSessionArchive),
     );
     await expectErrorNotification("Failed to save.", "TEST: dumpSessionArchive failed");
+  });
+
+  test("Click: failure: chrome.downloads.download throws", async () => {
+    const err = new Error("TEST: download failed");
+    vi.mocked(chrome.downloads.download).mockRejectedValueOnce(err);
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL");
+    onTestFinished(() => revokeSpy.mockRestore());
+    const consoleErrorMock = vi.spyOn(console, "error");
+    const user = userEvent.setup();
+    const { saveButton } = await renderSaveButton("7890");
+    await user.click(saveButton);
+    // assert
+    await expectErrorNotification("Failed to save.", "TEST: download failed");
+    expect(consoleErrorMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("Failed to download:"),
+      err,
+    );
+    // The object URL is released even though the download failed
+    expect(revokeSpy).toHaveBeenCalledOnce();
   });
 });
