@@ -10,6 +10,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
+import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 
 import { SidePanelState } from "@/side-panel/config.ts";
@@ -40,7 +43,7 @@ const TestRecordButton = () => {
 };
 
 const renderRecordButton = async () => {
-  render(<TestRecordButton />);
+  render(<TestRecordButton />, { wrapper: ErrorNotificationProvider });
   // screen.debug();
   return {
     recButton: (await screen.findByRole("button", { name: "REC" })) as HTMLButtonElement,
@@ -77,5 +80,6 @@ describe("RecordButton", () => {
       expect.stringMatching(/Failed to start monitoring:/),
       expect.objectContaining(errStartMonitoring),
     );
+    await expectErrorNotification("Failed to start recording.", "TEST: startMonitoring failed");
   });
 });

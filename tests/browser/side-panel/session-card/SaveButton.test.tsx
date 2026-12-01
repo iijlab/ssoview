@@ -6,16 +6,28 @@
 import { SaveButton } from "@/side-panel/session-card/SaveButton.tsx";
 
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+
+import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 
 vi.mock("@/common/services/session-archiver.ts", () => ({
   dumpSessionArchive: vi.fn(async (): Promise<string | Error> => {
+    if (errDumpSessionArchive instanceof Error) {
+      return Promise.resolve(errDumpSessionArchive);
+    }
     return Promise.resolve('{"sessionId": "test-dumpSessionArchive"}');
   }),
 }));
+
+beforeEach(() => {
+  errDumpSessionArchive = undefined;
+});
+
+let errDumpSessionArchive: undefined | Error;
 
 // @ts-expect-error "Ignore mismatches with mock types"
 window.chrome = chrome;
@@ -31,6 +43,7 @@ const renderSaveButton = async (id: string) => {
       id={id}
       testId={testId}
     />,
+    { wrapper: ErrorNotificationProvider },
   );
   // screen.debug();
   return {
@@ -54,5 +67,19 @@ describe("SaveButton", () => {
     expect(consoleInfoMock).toHaveBeenLastCalledWith(
       expect.stringContaining("Click the Save button"),
     );
+  });
+
+  test("Click: failure: dumpSessionArchive", async () => {
+    errDumpSessionArchive = new Error("TEST: dumpSessionArchive failed");
+    const consoleErrorMock = vi.spyOn(console, "error");
+    const user = userEvent.setup();
+    const { saveButton } = await renderSaveButton("3456");
+    await user.click(saveButton);
+    // assert
+    expect(consoleErrorMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("Failed to dump session:"),
+      expect.objectContaining(errDumpSessionArchive),
+    );
+    await expectErrorNotification("Failed to save.", "TEST: dumpSessionArchive failed");
   });
 });

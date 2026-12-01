@@ -7,6 +7,8 @@
 import React from "react";
 import { IconButton, type IconButtonOwnProps, Tooltip } from "@mui/material";
 import { FileDownload } from "@mui/icons-material";
+// side-panel
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import { dumpSessionArchive } from "@/common/services/session-archiver.ts";
 
@@ -17,6 +19,7 @@ interface SaveButtonProps extends IconButtonOwnProps {
 }
 
 const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
+  const notifyError = useErrorNotification();
   const onClickSave = async (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
     // Stop propagating click events to SessionCard
     ev.stopPropagation();
@@ -25,6 +28,7 @@ const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
     const result = await dumpSessionArchive(tabId, id);
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to dump session:`, result);
+      notifyError({ title: "Failed to save.", error: result });
       return;
     }
     const downloadUrl = URL.createObjectURL(

@@ -21,6 +21,7 @@ import { RecordPanel } from "@/side-panel/record-panel/RecordPanel.tsx";
 import { SessionPanel } from "@/side-panel/session-panel/SessionPanel.tsx";
 import { SidePanelState } from "@/side-panel/config.ts";
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import {
@@ -39,6 +40,7 @@ const a11yProps = (index: number) => {
 
 // The content of the side panel, inside the providers of SidePanel
 const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string }) => {
+  const notifyError = useErrorNotification();
   const [panelState, setPanelState] = useState<SidePanelState>(SidePanelState.STOPPED);
   const [sessionSummaries, setSessionSummaries] = useState<SessionSummary[]>([]);
 
@@ -103,12 +105,13 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
     getSessionSummaries(tabId).then((result) => {
       if (result instanceof Error) {
         console.error(`[${tabId}]: Failed to getSessionSummaries:`, result);
+        notifyError({ title: "Failed to load the list.", error: result });
         return;
       }
       console.debug(`[${tabId}]: Session initialized:`, { sessionSummaries: result });
       setSessionSummaries(result);
     });
-  }, [tabId]);
+  }, [tabId, notifyError]);
 
   const [tabValue, setTabValue] = useState(0);
   const onChangeTab = (_event: SyntheticEvent, newValue: number) => {

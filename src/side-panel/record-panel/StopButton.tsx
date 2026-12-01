@@ -9,6 +9,7 @@ import { Fab, type FabOwnProps } from "@mui/material";
 import { Stop } from "@mui/icons-material";
 // side-panel
 import { SidePanelState } from "@/side-panel/config.ts";
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { stopMonitoring } from "@/common/rpc.ts";
@@ -30,12 +31,14 @@ const StopButton = ({
   testId,
   ...rest
 }: StopButtonProps) => {
+  const notifyError = useErrorNotification();
   const onClickStop = async () => {
     console.info(`[${tabId}]: Click the Stop button`);
     // Send message to service-worker
     const result = await stopMonitoring(tabId);
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to stop monitoring:`, result);
+      notifyError({ title: "Failed to stop recording.", error: result });
       return;
     }
     // Managing state
@@ -45,6 +48,7 @@ const StopButton = ({
       const result = await getSessionSummaries(tabId);
       if (result instanceof Error) {
         console.error(`[${tabId}]: Failed to getSessionSummaries:`, result);
+        notifyError({ title: "Failed to update the list.", error: result });
         return;
       }
       console.debug(`[${tabId}]: Session updated:`, { sessionSummaries: result });
