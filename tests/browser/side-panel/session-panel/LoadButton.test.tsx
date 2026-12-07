@@ -104,6 +104,31 @@ describe("LoadButton", () => {
     );
   });
 
+  test("Cancel the file selection", async () => {
+    const consoleInfoMock = vi.spyOn(console, "info");
+    const { loadButton, hideInput } = await renderLoadButton(testId);
+    hideInput.dispatchEvent(new Event("cancel", { bubbles: true }));
+    // assert
+    expect(consoleInfoMock).toHaveBeenLastCalledWith(
+      expect.stringMatching(/Cancel the file selection/),
+    );
+    expect(loadButton.disabled).toBeFalsy();
+  });
+
+  test("Cancel the file selection: stop listening after unmount", async () => {
+    const consoleInfoMock = vi.spyOn(console, "info");
+    const { unmount } = render(<TestLoadButton testId={testId} />, {
+      wrapper: ErrorNotificationProvider,
+    });
+    const hideInput = (await screen.findByTestId(testId)) as HTMLInputElement;
+    unmount();
+    hideInput.dispatchEvent(new Event("cancel", { bubbles: true }));
+    // assert
+    expect(consoleInfoMock).not.toHaveBeenCalledWith(
+      expect.stringMatching(/Cancel the file selection/),
+    );
+  });
+
   // Test a file picker dialog...
   test("Upload files: success", async () => {
     const consoleDebugMock = vi.spyOn(console, "debug");

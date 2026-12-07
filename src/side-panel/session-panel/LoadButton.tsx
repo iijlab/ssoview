@@ -4,7 +4,7 @@
  */
 
 // react
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { Box, Fab, type FabOwnProps } from "@mui/material";
 import { FileUpload } from "@mui/icons-material";
 // side-panel
@@ -149,12 +149,19 @@ const HideInput = ({
     console.debug(`[${tabId}]: Session updated:`, { sessionSummaries: sessions });
   };
 
-  // fix: support cancel event for input[type="file"]
-  // https://github.com/facebook/react/pull/27897
-  //
-  // const onCancelInput = () => {
-  //   console.debug("file selection canceled");
-  // });
+  // React calls onCancel only for <dialog>, not for <input>, so listen to the event directly.
+  // Replace this with onCancel when React supports it for <input>.
+  useEffect(() => {
+    const input = ref.current;
+    if (input === null) {
+      return;
+    }
+    const onCancel = () => {
+      console.info(`[${tabId}]: Cancel the file selection`);
+    };
+    input.addEventListener("cancel", onCancel);
+    return () => input.removeEventListener("cancel", onCancel);
+  }, [ref, tabId]);
 
   return (
     <input
@@ -162,7 +169,6 @@ const HideInput = ({
       type="file"
       id="loadFile"
       onChange={onChangeInput}
-      // onCancel={onCancelInput}
       accept="application/json, .har, .json"
       multiple
       style={{ display: "none" }}
