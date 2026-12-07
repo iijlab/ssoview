@@ -7,8 +7,8 @@ import { LoadButton } from "@/side-panel/session-panel/LoadButton.tsx";
 
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, type MockInstance, onTestFinished, test, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { act, render, screen, within } from "@testing-library/react";
+import React, { useState } from "react";
 
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
@@ -33,7 +33,8 @@ vi.mock("@/common/services/session-manager.ts", () => ({
 }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  // Reset, not clear, so that a once-mock left by a failed test does not leak into the next
+  vi.resetAllMocks();
   testIds = [
     "test-loadSessionArchive-00",
     "test-loadSessionArchive-01",
@@ -48,9 +49,19 @@ window.chrome = chrome;
 let testIds: string[] | Error = [];
 let testSessions: SessionSummary[] | Error = [];
 
-const TestLoadButton = ({ testId }: { testId: string }) => {
+type SetPanelState = React.Dispatch<React.SetStateAction<SidePanelState>>;
+
+const TestLoadButton = ({
+  testId,
+  onRender,
+}: {
+  testId: string;
+  // Gives the test setPanelState, to change the state as the other buttons do
+  onRender?: (setPanelState: SetPanelState) => void;
+}) => {
   const tabId: number = 1234;
   const [panelState, setPanelState] = useState<SidePanelState>(SidePanelState.STOPPED);
+  onRender?.(setPanelState);
   const [_sessionSummaries, setSessionSummaries] = useState<SessionSummary[]>([]);
   return (
     <LoadButton
@@ -127,6 +138,107 @@ describe("LoadButton", () => {
     expect(consoleInfoMock).not.toHaveBeenCalledWith(
       expect.stringMatching(/Cancel the file selection/),
     );
+  });
+
+  // Makes the next loadSessionArchive wait until the returned function is called
+  const holdLoadSessionArchive = () => {
+    let finish: () => void = () => {};
+    vi.mocked(loadSessionArchive).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(testIds);
+        }),
+    );
+    return async () => {
+      await vi.waitFor(() => expect(loadSessionArchive).toHaveBeenCalled());
+      finish();
+    };
+  };
+
+  const testFile = () => new File(['{"id": 123}'], "test0.har", { type: "application/json" });
+
+  test("Loading: disable Load and show the progress until the list is updated", async () => {
+    const consoleDebugMock = vi.spyOn(console, "debug");
+    const user = userEvent.setup();
+    const { loadButton, hideInput } = await renderLoadButton(testId);
+    const finish = holdLoadSessionArchive();
+    await user.upload(hideInput, testFile());
+    // assert
+    await vi.waitFor(() => expect(loadButton.disabled).toBeTruthy());
+    expect(loadButton.getAttribute("aria-busy")).toBe("true");
+    expect(within(loadButton).getByRole("progressbar")).toBeTruthy();
+    await finish();
+    await waitForSessionUpdated(consoleDebugMock);
+    await vi.waitFor(() => expect(loadButton.disabled).toBeFalsy());
+    expect(loadButton.getAttribute("aria-busy")).toBe("false");
+    expect(within(loadButton).queryByRole("progressbar")).toBeNull();
+  });
+
+  test.each([
+    {
+      name: "loadSessionArchive returns an error",
+      setup: () => vi.mocked(loadSessionArchive).mockResolvedValueOnce(new Error("TEST: load")),
+    },
+    {
+      name: "loadSessionArchive throws",
+      setup: () => vi.mocked(loadSessionArchive).mockRejectedValueOnce(new Error("TEST: load")),
+    },
+    {
+      name: "getSessionSummaries returns an error",
+      setup: () => vi.mocked(getSessionSummaries).mockResolvedValueOnce(new Error("TEST: list")),
+    },
+    {
+      name: "getSessionSummaries throws",
+      setup: () => vi.mocked(getSessionSummaries).mockRejectedValueOnce(new Error("TEST: list")),
+    },
+  ])("Loading: enable Load again when $name", async ({ setup }) => {
+    const user = userEvent.setup();
+    const { loadButton, hideInput } = await renderLoadButton(testId);
+    setup();
+    await user.upload(hideInput, testFile());
+    await screen.findByRole("alertdialog");
+    // assert
+    await vi.waitFor(() => expect(loadButton.disabled).toBeFalsy());
+    expect(within(loadButton).queryByRole("progressbar")).toBeNull();
+  });
+
+  test("Loading: keep a state set before the files are selected", async () => {
+    const consoleDebugMock = vi.spyOn(console, "debug");
+    const user = userEvent.setup();
+    let setPanelState: SetPanelState = () => {};
+    render(<TestLoadButton testId={testId} onRender={(set) => (setPanelState = set)} />, {
+      wrapper: ErrorNotificationProvider,
+    });
+    const loadButton = (await screen.findByLabelText("load")) as HTMLButtonElement;
+    const hideInput = (await screen.findByTestId(testId)) as HTMLInputElement;
+    // A recording started while the file picker was open
+    act(() => setPanelState(SidePanelState.RECORDING));
+    await user.upload(hideInput, testFile());
+    await waitForSessionUpdated(consoleDebugMock);
+    // assert: still RECORDING, so Load stays disabled without the progress
+    expect(loadButton.disabled).toBeTruthy();
+    expect(within(loadButton).queryByRole("progressbar")).toBeNull();
+  });
+
+  test("Loading: keep a state set while loading", async () => {
+    const consoleDebugMock = vi.spyOn(console, "debug");
+    const user = userEvent.setup();
+    let setPanelState: SetPanelState = () => {};
+    render(<TestLoadButton testId={testId} onRender={(set) => (setPanelState = set)} />, {
+      wrapper: ErrorNotificationProvider,
+    });
+    const loadButton = (await screen.findByLabelText("load")) as HTMLButtonElement;
+    const hideInput = (await screen.findByTestId(testId)) as HTMLInputElement;
+    const finish = holdLoadSessionArchive();
+    await user.upload(hideInput, testFile());
+    await vi.waitFor(() => expect(loadButton.disabled).toBeTruthy());
+    // A recording started while loading
+    act(() => setPanelState(SidePanelState.RECORDING));
+    await finish();
+    await waitForSessionUpdated(consoleDebugMock);
+    // assert: still RECORDING, so Load stays disabled without the progress
+    expect(loadButton.disabled).toBeTruthy();
+    expect(within(loadButton).queryByRole("progressbar")).toBeNull();
   });
 
   // Test a file picker dialog...

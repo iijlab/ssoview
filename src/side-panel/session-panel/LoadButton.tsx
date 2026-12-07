@@ -5,7 +5,7 @@
 
 // react
 import React, { useEffect, useRef } from "react";
-import { Box, Fab, type FabOwnProps } from "@mui/material";
+import { Box, CircularProgress, Fab, type FabOwnProps } from "@mui/material";
 import { FileUpload } from "@mui/icons-material";
 // side-panel
 import { SidePanelState } from "@/side-panel/config.ts";
@@ -21,29 +21,19 @@ import { getSessionSummaries } from "@/common/services/session-manager.ts";
 const HideInput = ({
   ref,
   tabId,
+  setPanelState,
   setSessionSummaries,
   testId,
 }: {
   ref: React.RefObject<HTMLInputElement | null>;
   tabId: number;
+  setPanelState: React.Dispatch<React.SetStateAction<SidePanelState>>;
   setSessionSummaries: React.Dispatch<React.SetStateAction<SessionSummary[]>>;
   testId?: string;
 }) => {
   const notifyError = useErrorNotification();
-  const onChangeInput = async (ev: React.ChangeEvent<HTMLInputElement>) => {
-    console.info(`[${tabId}]: Capture a change event by selecting files`);
-
-    const fileList = ev.target.files;
-    if (fileList === null) {
-      console.error(`[${tabId}]: fileList is null`);
-      return;
-    }
-
-    // Copy the files, then reset the input before loading. Otherwise selecting the same file
-    // again does not fire onChange, including after a failed load.
-    const files = Array.from(fileList);
-    ev.target.value = "";
-
+  // Loads the files, shows their failures, and updates the list.
+  const loadFiles = async (files: File[]) => {
     // Each file resolves to its failure, or to undefined when it was loaded.
     const results = await Promise.allSettled(
       files.map(async (file): Promise<ErrorNotificationItem | undefined> => {
@@ -149,6 +139,35 @@ const HideInput = ({
     console.debug(`[${tabId}]: Session updated:`, { sessionSummaries: sessions });
   };
 
+  const onChangeInput = async (ev: React.ChangeEvent<HTMLInputElement>) => {
+    console.info(`[${tabId}]: Capture a change event by selecting files`);
+
+    const fileList = ev.target.files;
+    if (fileList === null) {
+      console.error(`[${tabId}]: fileList is null`);
+      return;
+    }
+
+    // Copy the files, then reset the input before loading. Otherwise selecting the same file
+    // again does not fire onChange, including after a failed load.
+    const files = Array.from(fileList);
+    ev.target.value = "";
+
+    // Disable Load and REC until the list is updated, so that the same files are not loaded
+    // twice. Set it after the files are selected, not when the picker opens: a canceled picker
+    // may not fire the cancel event, and the panel would stay in LOADING.
+    // Enter it only from STOPPED: REC can be clicked before Load, and the recording can start
+    // while the picker is open. Then keep RECORDING.
+    setPanelState((state) => (state === SidePanelState.STOPPED ? SidePanelState.LOADING : state));
+    try {
+      await loadFiles(files);
+    } finally {
+      // Do not overwrite a state set while loading either (e.g. RECORDING, if the recording
+      // started after the files were selected).
+      setPanelState((state) => (state === SidePanelState.LOADING ? SidePanelState.STOPPED : state));
+    }
+  };
+
   // React calls onCancel only for <dialog>, not for <input>, so listen to the event directly.
   // Replace this with onCancel when React supports it for <input>.
   useEffect(() => {
@@ -194,6 +213,7 @@ const LoadButton = ({
   ...rest
 }: LoadButtonProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const loading = panelState === SidePanelState.LOADING;
   const onClickLoad = async () => {
     console.info(`[${tabId}]: Click the Load button`);
     inputRef.current?.click(); // Send click event to <input> tag
@@ -217,13 +237,20 @@ const LoadButton = ({
         type="button"
         disabled={panelState !== SidePanelState.STOPPED}
         aria-label="load"
+        aria-busy={loading}
       >
-        <FileUpload sx={{ mr: 1 }} />
+        {loading ? (
+          // Same size as the icon
+          <CircularProgress size={24} color="inherit" sx={{ mr: 1 }} />
+        ) : (
+          <FileUpload sx={{ mr: 1 }} />
+        )}
         Load
       </Fab>
       <HideInput
         ref={inputRef}
         tabId={tabId}
+        setPanelState={setPanelState}
         setSessionSummaries={setSessionSummaries}
         testId={testId}
       />
