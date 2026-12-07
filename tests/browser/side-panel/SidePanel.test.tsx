@@ -12,6 +12,7 @@ import { StrictMode } from "react";
 
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import {
@@ -129,6 +130,7 @@ describe("SidePanel", () => {
         testSessions,
       ),
     );
+    await expectErrorNotification("Failed to load the list.", "TEST: getSessionSummaries failed");
   });
 });
 
@@ -193,8 +195,9 @@ describe("SidePanel: PubSub", () => {
       expect.stringMatching(/Failed to getSessionSummaries:/),
       testSessions,
     );
-    // The list is left as it was
+    // The list is left as it was, and the failure is only logged
     expect(screen.getAllByTestId(testId)).toHaveLength(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   test("CaptureTerminatedEvent: stop recording", async () => {

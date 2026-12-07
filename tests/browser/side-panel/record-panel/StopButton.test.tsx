@@ -10,6 +10,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
+import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
@@ -61,7 +64,7 @@ const TestStopButton = () => {
 };
 
 const renderStopButton = async () => {
-  render(<TestStopButton />);
+  render(<TestStopButton />, { wrapper: ErrorNotificationProvider });
   // screen.debug();
   return {
     stopButton: (await screen.findByRole("button", { name: "STOP" })) as HTMLButtonElement,
@@ -99,6 +102,7 @@ describe("StopButton", () => {
       expect.stringMatching(/Failed to stop monitoring:/),
       expect.objectContaining(errStopMonitoring),
     );
+    await expectErrorNotification("Failed to stop recording.", "TEST: stopMonitoring failed");
   });
 
   test("Click STOP: failure: getSessionSummaries", async () => {
@@ -112,5 +116,6 @@ describe("StopButton", () => {
       expect.stringMatching(/Failed to getSessionSummaries:/),
       expect.objectContaining(errGetSessionSummaries),
     );
+    await expectErrorNotification("Failed to update the list.", "TEST: getSessionSummaries failed");
   });
 });

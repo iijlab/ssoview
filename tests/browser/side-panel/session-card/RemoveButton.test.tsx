@@ -6,17 +6,20 @@
 import { RemoveButton } from "@/side-panel/session-card/RemoveButton.tsx";
 
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+
+import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 
 vi.mock("@/common/services/session-manager.ts", () => ({
   deleteSession: vi.fn(async (): Promise<void | Error> => {
-    return Promise.resolve();
+    return Promise.resolve(errDeleteSession);
   }),
   getSessionSummaries: vi.fn(async (): Promise<SessionSummary[] | Error> => {
     return Promise.resolve(testSessions);
@@ -27,6 +30,11 @@ vi.mock("@/common/services/session-manager.ts", () => ({
 window.chrome = chrome;
 
 let testSessions: SessionSummary[] | Error;
+let errDeleteSession: undefined | Error;
+
+beforeEach(() => {
+  errDeleteSession = undefined;
+});
 
 const TestRemoveButton = ({
   disabled,
@@ -64,7 +72,9 @@ const renderRemoveButton = async ({
 }) => {
   const testId = "remove-button";
   testSessions = sessions ? sessions : testSessionSummaries.slice(0, 1);
-  render(<TestRemoveButton disabled={disabled} id={id} testId={testId} />);
+  render(<TestRemoveButton disabled={disabled} id={id} testId={testId} />, {
+    wrapper: ErrorNotificationProvider,
+  });
   // screen.debug();
   return {
     removeButton: (await screen.findByTestId(testId)) as HTMLButtonElement,
@@ -107,6 +117,20 @@ describe("RemoveButton", () => {
     );
   });
 
+  test("Click: failure: deleteSession", async () => {
+    errDeleteSession = new Error("TEST: deleteSession failed");
+    const consoleErrorMock = vi.spyOn(console, "error");
+    const user = userEvent.setup();
+    const { removeButton } = await renderRemoveButton({ disabled: false, id: "1357" });
+    // assert
+    await user.click(removeButton);
+    expect(consoleErrorMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("Failed to remove session:"),
+      expect.objectContaining(errDeleteSession),
+    );
+    await expectErrorNotification("Failed to remove.", "TEST: deleteSession failed");
+  });
+
   test("Click: Error", async () => {
     const consoleErrorMock = vi.spyOn(console, "error");
     const user = userEvent.setup();
@@ -121,5 +145,6 @@ describe("RemoveButton", () => {
       expect.stringContaining("Failed to getSessionSummaries:"),
       expect.any(Error),
     );
+    await expectErrorNotification("Failed to update the list.");
   });
 });

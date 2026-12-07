@@ -20,6 +20,8 @@ import { lightGreen } from "@mui/material/colors";
 import { RecordPanel } from "@/side-panel/record-panel/RecordPanel.tsx";
 import { SessionPanel } from "@/side-panel/session-panel/SessionPanel.tsx";
 import { SidePanelState } from "@/side-panel/config.ts";
+import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import {
@@ -36,7 +38,9 @@ const a11yProps = (index: number) => {
   };
 };
 
-const SidePanel = ({ tabId, testId }: { tabId: number; testId?: string }) => {
+// The content of the side panel, inside the providers of SidePanel
+const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string }) => {
+  const notifyError = useErrorNotification();
   const [panelState, setPanelState] = useState<SidePanelState>(SidePanelState.STOPPED);
   const [sessionSummaries, setSessionSummaries] = useState<SessionSummary[]>([]);
 
@@ -101,12 +105,13 @@ const SidePanel = ({ tabId, testId }: { tabId: number; testId?: string }) => {
     getSessionSummaries(tabId).then((result) => {
       if (result instanceof Error) {
         console.error(`[${tabId}]: Failed to getSessionSummaries:`, result);
+        notifyError({ title: "Failed to load the list.", error: result });
         return;
       }
       console.debug(`[${tabId}]: Session initialized:`, { sessionSummaries: result });
       setSessionSummaries(result);
     });
-  }, [tabId]);
+  }, [tabId, notifyError]);
 
   const [tabValue, setTabValue] = useState(0);
   const onChangeTab = (_event: SyntheticEvent, newValue: number) => {
@@ -125,6 +130,65 @@ const SidePanel = ({ tabId, testId }: { tabId: number; testId?: string }) => {
     console.debug(`[${tabId}] headerHeight:`, headerHeight);
   }, [tabId, headerHeight]);
 
+  return (
+    <Box sx={{ width: "100%", backgroundColor: "background.paper" }}>
+      <AppBar ref={headerRef} position="fixed">
+        <Toolbar>
+          <Tabs sx={{ width: "100%" }} value={tabValue} onChange={onChangeTab} variant="fullWidth">
+            <Tab
+              label="Record"
+              {...a11yProps(0)}
+              sx={{ textTransform: "none", fontSize: "1.25rem" }}
+            />
+            <Tab
+              label="Saved"
+              {...a11yProps(1)}
+              sx={{ textTransform: "none", fontSize: "1.25rem" }}
+            />
+          </Tabs>
+        </Toolbar>
+      </AppBar>
+      <Box
+        sx={{
+          position: "fixed",
+          top: "6px",
+          right: "8px",
+          zIndex: "calc(infinity)",
+          display: panelState === "RECORDING" ? "block" : "none",
+          backgroundColor: lightGreen["A400"],
+          width: "10px",
+          height: "10px",
+          borderRadius: "50%",
+        }}
+      />
+      <Toolbar />
+      <Activity mode={tabValue === 0 ? "visible" : "hidden"}>
+        <RecordPanel
+          tabId={tabId}
+          panelState={panelState}
+          setPanelState={setPanelState}
+          sessionSummaries={sessionSummaries}
+          setSessionSummaries={setSessionSummaries}
+          headerHeight={headerHeight}
+          testId={testId}
+        />
+      </Activity>
+      <Activity mode={tabValue === 1 ? "visible" : "hidden"}>
+        <SessionPanel
+          tabId={tabId}
+          panelState={panelState}
+          setPanelState={setPanelState}
+          sessionSummaries={sessionSummaries}
+          setSessionSummaries={setSessionSummaries}
+          headerHeight={headerHeight}
+          testId={testId}
+        />
+      </Activity>
+    </Box>
+  );
+};
+
+const SidePanel = ({ tabId, testId }: { tabId: number; testId?: string }) => {
   const theme = createTheme({
     palette: {
       mode: "dark", // Fix it.
@@ -132,70 +196,12 @@ const SidePanel = ({ tabId, testId }: { tabId: number; testId?: string }) => {
   });
 
   return (
-    <>
-      <ThemeProvider theme={theme}>
-        <CssBaseline />
-        <Box sx={{ width: "100%", backgroundColor: "background.paper" }}>
-          <AppBar ref={headerRef} position="fixed">
-            <Toolbar>
-              <Tabs
-                sx={{ width: "100%" }}
-                value={tabValue}
-                onChange={onChangeTab}
-                variant="fullWidth"
-              >
-                <Tab
-                  label="Record"
-                  {...a11yProps(0)}
-                  sx={{ textTransform: "none", fontSize: "1.25rem" }}
-                />
-                <Tab
-                  label="Saved"
-                  {...a11yProps(1)}
-                  sx={{ textTransform: "none", fontSize: "1.25rem" }}
-                />
-              </Tabs>
-            </Toolbar>
-          </AppBar>
-          <Box
-            sx={{
-              position: "fixed",
-              top: "6px",
-              right: "8px",
-              zIndex: "calc(infinity)",
-              display: panelState === "RECORDING" ? "block" : "none",
-              backgroundColor: lightGreen["A400"],
-              width: "10px",
-              height: "10px",
-              borderRadius: "50%",
-            }}
-          />
-          <Toolbar />
-          <Activity mode={tabValue === 0 ? "visible" : "hidden"}>
-            <RecordPanel
-              tabId={tabId}
-              panelState={panelState}
-              setPanelState={setPanelState}
-              sessionSummaries={sessionSummaries}
-              setSessionSummaries={setSessionSummaries}
-              headerHeight={headerHeight}
-              testId={testId}
-            />
-          </Activity>
-          <Activity mode={tabValue === 1 ? "visible" : "hidden"}>
-            <SessionPanel
-              tabId={tabId}
-              panelState={panelState}
-              setPanelState={setPanelState}
-              sessionSummaries={sessionSummaries}
-              setSessionSummaries={setSessionSummaries}
-              headerHeight={headerHeight}
-              testId={testId}
-            />
-          </Activity>
-        </Box>
-      </ThemeProvider>
-    </>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <ErrorNotificationProvider>
+        <SidePanelContent tabId={tabId} testId={testId} />
+      </ErrorNotificationProvider>
+    </ThemeProvider>
   );
 };
 

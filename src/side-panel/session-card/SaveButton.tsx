@@ -7,6 +7,8 @@
 import React from "react";
 import { IconButton, type IconButtonOwnProps, Tooltip } from "@mui/material";
 import { FileDownload } from "@mui/icons-material";
+// side-panel
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import { dumpSessionArchive } from "@/common/services/session-archiver.ts";
 
@@ -17,6 +19,7 @@ interface SaveButtonProps extends IconButtonOwnProps {
 }
 
 const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
+  const notifyError = useErrorNotification();
   const onClickSave = async (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
     // Stop propagating click events to SessionCard
     ev.stopPropagation();
@@ -25,6 +28,7 @@ const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
     const result = await dumpSessionArchive(tabId, id);
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to dump session:`, result);
+      notifyError({ title: "Failed to save.", error: result });
       return;
     }
     const downloadUrl = URL.createObjectURL(
@@ -33,12 +37,19 @@ const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
       }),
     );
     console.debug(`[${tabId}]: Create download URL:`, downloadUrl);
-    await chrome.downloads.download({
-      url: downloadUrl,
-      filename: `${id}.json`,
-      saveAs: true,
-    });
-    URL.revokeObjectURL(downloadUrl); // Releases an existing object URL
+    // React does not await this handler, so an exception here would be an unhandled rejection.
+    try {
+      await chrome.downloads.download({
+        url: downloadUrl,
+        filename: `${id}.json`,
+        saveAs: true,
+      });
+    } catch (err) {
+      console.error(`[${tabId}]: Failed to download:`, err);
+      notifyError({ title: "Failed to save.", error: err });
+    } finally {
+      URL.revokeObjectURL(downloadUrl); // Releases an existing object URL
+    }
   };
 
   return (

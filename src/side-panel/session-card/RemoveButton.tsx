@@ -7,6 +7,8 @@
 import React from "react";
 import { IconButton, type IconButtonOwnProps, Tooltip } from "@mui/material";
 import { DeleteForever } from "@mui/icons-material";
+// side-panel
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import { deleteSession, getSessionSummaries } from "@/common/services/session-manager.ts";
 import type { SessionSummary } from "@/common/models/session-summary.ts";
@@ -19,6 +21,7 @@ interface RemoveButtonProps extends IconButtonOwnProps {
 }
 
 const RemoveButton = ({ tabId, id, setSessionSummaries, testId, ...rest }: RemoveButtonProps) => {
+  const notifyError = useErrorNotification();
   const onClickRemove = async (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
     // Stop propagating click events to SessionCard
     ev.stopPropagation();
@@ -27,6 +30,7 @@ const RemoveButton = ({ tabId, id, setSessionSummaries, testId, ...rest }: Remov
     const result = await deleteSession(tabId, id);
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to remove session:`, result);
+      notifyError({ title: "Failed to remove.", error: result });
       return;
     }
     console.info(`[${tabId}]: Remove session:`, id);
@@ -34,6 +38,7 @@ const RemoveButton = ({ tabId, id, setSessionSummaries, testId, ...rest }: Remov
     const sessions = await getSessionSummaries(tabId);
     if (sessions instanceof Error) {
       console.error(`[${tabId}]: Failed to getSessionSummaries:`, sessions);
+      notifyError({ title: "Failed to update the list.", error: sessions });
       return;
     }
     setSessionSummaries(sessions);

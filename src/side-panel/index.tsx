@@ -20,7 +20,14 @@ import { getActiveTabId } from "@/common/utils/chrome-tabs.ts";
 (async () => {
   const rootElm = document.getElementById("root") as HTMLElement;
 
-  const tabId = await getActiveTabId();
+  // getActiveTabId returns an Error, but chrome.tabs.query can also throw. Show the error page
+  // in both cases, instead of leaving the side panel blank.
+  let tabId: number | Error;
+  try {
+    tabId = await getActiveTabId();
+  } catch (err) {
+    tabId = err instanceof Error ? err : new Error(String(err));
+  }
   if (tabId instanceof Error) {
     console.error("Failed to get active tabId:", tabId);
     // Render Error page

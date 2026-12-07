@@ -7,14 +7,16 @@ import { LoadButton } from "@/side-panel/session-panel/LoadButton.tsx";
 
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, type MockInstance, onTestFinished, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { SidePanelState } from "@/side-panel/config.ts";
+import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 import { loadSessionArchive } from "@/common/services/session-archiver.ts";
 import { getSessionSummaries } from "@/common/services/session-manager.ts";
 
@@ -72,7 +74,7 @@ const waitForSessionUpdated = (consoleDebugMock: MockInstance<typeof console.deb
   );
 
 const renderLoadButton = async (testId: string) => {
-  render(<TestLoadButton testId={testId} />);
+  render(<TestLoadButton testId={testId} />, { wrapper: ErrorNotificationProvider });
   // screen.debug();
   return {
     loadButton: (await screen.findByLabelText("load")) as HTMLButtonElement,
@@ -161,6 +163,7 @@ describe("LoadButton", () => {
         expect.any(SyntaxError),
       ),
     );
+    await expectErrorNotification("Failed to load 1 file.", "not_json.har: ");
 
     // decode_error.har
     const decodeErrorFile = new File([new Uint8Array([0x80])], "decode_error.har", {
@@ -173,6 +176,11 @@ describe("LoadButton", () => {
         expect.any(TypeError),
       ),
     );
+    // The new failure replaces the one shown
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alertdialog").textContent).toContain("decode_error.har: "),
+    );
+    expect(screen.getByRole("alertdialog").textContent).not.toContain("not_json.har");
   });
 
   test("Upload files: failure: empty file", async () => {
@@ -188,6 +196,7 @@ describe("LoadButton", () => {
       expect.stringMatching(/Failed to read "empty.har":/),
       expect.objectContaining({ message: expect.stringMatching(/empty/) }),
     );
+    await expectErrorNotification("Failed to load 1 file.", "empty.har: The file is empty");
   });
 
   test("Upload files: failure: empty file with a valid file", async () => {
@@ -211,6 +220,7 @@ describe("LoadButton", () => {
       expect.stringMatching(/Failed to read "empty.har":/),
       expect.objectContaining({ message: expect.stringMatching(/empty/) }),
     );
+    await expectErrorNotification("Failed to load 1 file.", "empty.har: The file is empty");
   });
 
   test("Upload files: failure: FileReader error", async () => {
@@ -235,6 +245,34 @@ describe("LoadButton", () => {
       expect.stringMatching(/Failed to read "test0.har":/),
       expect.any(Error),
     );
+    await expectErrorNotification("Failed to load 1 file.", "test0.har");
+  });
+
+  test("Upload files: failure: FileReader throws", async () => {
+    const message = "TEST: readAsArrayBuffer threw";
+    const readSpy = vi
+      .spyOn(FileReader.prototype, "readAsArrayBuffer")
+      .mockImplementationOnce(() => {
+        throw new Error(message);
+      });
+    onTestFinished(() => readSpy.mockRestore());
+    const consoleDebugMock = vi.spyOn(console, "debug");
+    const consoleErrorMock = vi.spyOn(console, "error");
+    const user = userEvent.setup();
+    const { hideInput } = await renderLoadButton(testId);
+
+    await user.upload(hideInput, [
+      new File(['{"id": 123}'], "test0.har", { type: "application/json" }),
+      new File(['{"id": 456}'], "test1.har", { type: "application/json" }),
+    ]);
+    // The file is counted as failed and logged, and the other file is loaded.
+    await waitForSessionUpdated(consoleDebugMock);
+    expect(consoleErrorMock).toHaveBeenCalledWith(
+      expect.stringMatching(/Failed to load "test0.har":/),
+      expect.objectContaining({ message }),
+    );
+    const dialog = await expectErrorNotification("Failed to load 1 file.", `test0.har: ${message}`);
+    expect(dialog.textContent).not.toContain("test1.har");
   });
 
   test("Upload files: failure: loadSessionArchive", async () => {
@@ -253,6 +291,7 @@ describe("LoadButton", () => {
         expect.objectContaining({ message }),
       ),
     );
+    await expectErrorNotification("Failed to load 1 file.", `test0.har: ${message}`);
   });
 
   test("Upload files: failure: loadSessionArchive throws", async () => {
@@ -274,6 +313,7 @@ describe("LoadButton", () => {
       expect.stringMatching(/Failed to load "test0.har":/),
       expect.objectContaining({ message }),
     );
+    await expectErrorNotification("Failed to load 1 file.", `test0.har: ${message}`);
   });
 
   test("Upload files: failure: getSessionSummaries", async () => {
@@ -297,6 +337,7 @@ describe("LoadButton", () => {
       ),
     );
     expect(changeEventCount()).toBe(1);
+    await expectErrorNotification("Failed to update the list.", message);
 
     // The input is reset even though loading failed, so selecting the same file
     // again fires another change event.
@@ -331,5 +372,34 @@ describe("LoadButton", () => {
         expect.objectContaining({ message }),
       ),
     );
+    await expectErrorNotification("Failed to update the list.", message);
+  });
+
+  test("Upload files: failure: several files and getSessionSummaries", async () => {
+    testSessions = new Error("TEST: getSessionSummaries failed");
+    const consoleErrorMock = vi.spyOn(console, "error");
+    const user = userEvent.setup();
+    const { hideInput } = await renderLoadButton(testId);
+
+    await user.upload(hideInput, [
+      new File([], "empty.har", { type: "application/json" }),
+      new File(['{"id": 123}'], "test0.har", { type: "application/json" }),
+      new File(["not_json"], "not_json.har", { type: "application/json" }),
+    ]);
+    await vi.waitFor(() =>
+      expect(consoleErrorMock).toHaveBeenLastCalledWith(
+        expect.stringMatching(/Failed to getSessionSummaries:/),
+        expect.any(Error),
+      ),
+    );
+    // The failures of the files are shown at once, and are not replaced by the failure to
+    // update the list.
+    const alert = await expectErrorNotification("Failed to load 2 files.");
+    const items = within(alert).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      "empty.har: The file is empty",
+      expect.stringMatching(/^not_json\.har: /),
+    ]);
+    expect(alert.textContent).not.toContain("Failed to update the list.");
   });
 });

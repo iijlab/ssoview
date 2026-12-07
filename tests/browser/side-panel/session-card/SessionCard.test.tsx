@@ -11,6 +11,9 @@ import { render, screen } from "@testing-library/react";
 
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 import { testSessionSummaries as sessions } from "@/tests/browser/lib/testSessionSummaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+
+import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import {
@@ -44,7 +47,7 @@ const TestSessionCard = ({ s, testId }: { s: SessionSummary; testId: string }) =
 
 const renderSessionCard = async ({ session }: { session: SessionSummary }) => {
   const testId = "session-card";
-  render(<TestSessionCard s={session} testId={testId} />);
+  render(<TestSessionCard s={session} testId={testId} />, { wrapper: ErrorNotificationProvider });
   // screen.debug();
   return {
     sessionCard: (await screen.findAllByTestId(testId)) as HTMLDivElement[],
@@ -151,6 +154,21 @@ describe("SessionCard", () => {
     expect(consoleInfoMock).toHaveBeenLastCalledWith(
       expect.stringContaining("create extension tab:"),
       expect.any(Number),
+    );
+  });
+
+  test("Click: failure: chrome.tabs.create throws", async () => {
+    const err = new Error("TEST: tabs.create failed");
+    vi.mocked(chrome.tabs.create).mockRejectedValueOnce(err);
+    const consoleErrorMock = vi.spyOn(console, "error");
+    const user = userEvent.setup();
+    const { sessionCard } = await renderSessionCard({ session: sessions[1]! });
+    await user.click(sessionCard[0] as HTMLDivElement);
+    // assert
+    await expectErrorNotification("Failed to open the report.", "TEST: tabs.create failed");
+    expect(consoleErrorMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("Failed to create extension tab:"),
+      err,
     );
   });
 

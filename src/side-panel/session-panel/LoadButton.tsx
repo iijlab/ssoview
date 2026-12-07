@@ -9,6 +9,10 @@ import { Box, Fab, type FabOwnProps } from "@mui/material";
 import { FileUpload } from "@mui/icons-material";
 // side-panel
 import { SidePanelState } from "@/side-panel/config.ts";
+import {
+  type ErrorNotificationItem,
+  useErrorNotification,
+} from "@/side-panel/error-notification.ts";
 // local
 import { loadSessionArchive } from "@/common/services/session-archiver.ts";
 import type { SessionSummary } from "@/common/models/session-summary.ts";
@@ -25,6 +29,7 @@ const HideInput = ({
   setSessionSummaries: React.Dispatch<React.SetStateAction<SessionSummary[]>>;
   testId?: string;
 }) => {
+  const notifyError = useErrorNotification();
   const onChangeInput = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     console.info(`[${tabId}]: Capture a change event by selecting files`);
 
@@ -39,8 +44,9 @@ const HideInput = ({
     const files = Array.from(fileList);
     ev.target.value = "";
 
-    await Promise.allSettled(
-      files.map(async (file) => {
+    // Each file resolves to its failure, or to undefined when it was loaded.
+    const results = await Promise.allSettled(
+      files.map(async (file): Promise<ErrorNotificationItem | undefined> => {
         // Read errors are logged here and resolved as Error values, like the services do.
         const har = await new Promise<string | Error>((resolve) => {
           // Create FileReader
@@ -85,7 +91,7 @@ const HideInput = ({
         });
         if (har instanceof Error) {
           // Already logged above
-          return;
+          return { name: file.name, error: har };
         }
         // The services return errors as values, but log an unexpected exception too
         // instead of letting Promise.allSettled swallow it.
@@ -93,15 +99,33 @@ const HideInput = ({
           const ids = await loadSessionArchive(tabId, har);
           if (ids instanceof Error) {
             console.error(`[${tabId}]: Failed to loadSessionArchive:`, ids);
-            return;
+            return { name: file.name, error: ids };
           }
         } catch (err) {
           console.error(`[${tabId}]: Failed to load "${file.name}":`, err);
-          return;
+          return { name: file.name, error: err };
         }
         console.info(`[${tabId}]: Sent "${file.name}" to ServiceWorker`);
+        return undefined;
       }),
     );
+    const failures = results.flatMap((r, i): ErrorNotificationItem[] => {
+      if (r.status === "fulfilled") {
+        return r.value !== undefined ? [r.value] : [];
+      }
+      // The function above handles its errors, but do not lose a file if it throws anyway
+      const name = files[i]?.name ?? "";
+      console.error(`[${tabId}]: Failed to load "${name}":`, r.reason);
+      return [{ name, error: r.reason }];
+    });
+    // Show the failures of all the files at once. A failure to update the list after them is
+    // only logged, so that it does not replace them.
+    if (failures.length > 0) {
+      notifyError({
+        title: `Failed to load ${failures.length} ${failures.length === 1 ? "file" : "files"}.`,
+        items: failures,
+      });
+    }
 
     // React does not await this handler, so an exception here would be an unhandled rejection.
     let sessions: Awaited<ReturnType<typeof getSessionSummaries>>;
@@ -109,10 +133,16 @@ const HideInput = ({
       sessions = await getSessionSummaries(tabId);
     } catch (err) {
       console.error(`[${tabId}]: Failed to getSessionSummaries:`, err);
+      if (failures.length === 0) {
+        notifyError({ title: "Failed to update the list.", error: err });
+      }
       return;
     }
     if (sessions instanceof Error) {
       console.error(`[${tabId}]: Failed to getSessionSummaries:`, sessions);
+      if (failures.length === 0) {
+        notifyError({ title: "Failed to update the list.", error: sessions });
+      }
       return;
     }
     setSessionSummaries(sessions);

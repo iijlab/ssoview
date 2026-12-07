@@ -9,6 +9,7 @@ import { Fab, type FabOwnProps } from "@mui/material";
 import { Start } from "@mui/icons-material";
 // side-panel
 import { SidePanelState } from "@/side-panel/config.ts";
+import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { startMonitoring } from "@/common/rpc.ts";
@@ -29,12 +30,14 @@ const RecordButton = ({
   testId,
   ...rest
 }: RecordButtonProps) => {
+  const notifyError = useErrorNotification();
   const onClickRecord = async () => {
     console.info(`[${tabId}]: Click the Record button`);
     // Send message to service-worker
     const result = await startMonitoring(tabId);
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to start monitoring:`, result);
+      notifyError({ title: "Failed to start recording.", error: result });
       return;
     }
     // Managing state
