@@ -106,7 +106,7 @@ describe("ErrorNotification", () => {
     );
   });
 
-  test("It is a modal dialog named by the title, and it takes the focus", async () => {
+  test("It is a modal dialog named by the title, and its close button takes the focus", async () => {
     const { notifyError } = renderProvider();
     notifyError({ title: "Failed to remove.", error: new Error("TEST: removed already") });
     // assert
@@ -117,7 +117,8 @@ describe("ErrorNotification", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     // No live region is nested in the dialog
     expect(within(dialog).queryByRole("alert")).toBeNull();
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBeTruthy());
+    const closeButton = within(dialog).getByRole("button", { name: "Close" });
+    await waitFor(() => expect(document.activeElement).toBe(closeButton));
   });
 
   test("List the failed items", async () => {
@@ -169,6 +170,109 @@ describe("ErrorNotification", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
+  test.each(["the close button", "the Escape key"])(
+    "Give the focus back after the page is shown again: close with %s",
+    async (how) => {
+      const user = userEvent.setup();
+      const { notifyError } = renderProvider();
+      const below = screen.getByRole("button", { name: "BELOW" });
+      below.focus();
+      // Whether the button was inside aria-hidden when it got the focus back
+      const hiddenOnFocus: boolean[] = [];
+      below.addEventListener("focus", () =>
+        hiddenOnFocus.push(below.closest('[aria-hidden="true"]') !== null),
+      );
+      notifyError({ title: "TEST: focus", error: new Error("focus") });
+      const dialog = await screen.findByRole("alertdialog");
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBeTruthy());
+      if (how === "the Escape key") {
+        await user.keyboard("{Escape}");
+      } else {
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+      }
+      // assert
+      await waitFor(() => expect(document.activeElement).toBe(below));
+      expect(hiddenOnFocus).toEqual([false]);
+    },
+  );
+
+  test("Keep the content and the focus on the close button while fading out", async () => {
+    const user = userEvent.setup();
+    const { notifyError } = renderProvider();
+    const below = screen.getByRole("button", { name: "BELOW" });
+    below.focus();
+    notifyError({ title: "TEST: fade", error: new Error("fade") });
+    const dialog = await screen.findByRole("alertdialog");
+    const closeButton = within(dialog).getByRole("button", { name: "Close" });
+    await waitFor(() => expect(document.activeElement).toBe(closeButton));
+    await user.click(closeButton);
+    // assert
+    expect(dialog.isConnected).toBeTruthy();
+    expect(dialog.textContent).toContain("TEST: fade");
+    expect(document.activeElement).toBe(closeButton);
+    await waitFor(() => expect(document.activeElement).toBe(below));
+    expect(dialog.isConnected).toBeFalsy();
+  });
+
+  test("Give the focus back to the first element when a new failure replaces the one shown", async () => {
+    const user = userEvent.setup();
+    const { notifyError } = renderProvider();
+    const below = screen.getByRole("button", { name: "BELOW" });
+    below.focus();
+    notifyError({ title: "TEST: first", error: new Error("first") });
+    const dialog = await screen.findByRole("alertdialog");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBeTruthy());
+    notifyError({ title: "TEST: second", error: new Error("second") });
+    await screen.findByText("TEST: second");
+    // assert
+    const closeButton = within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Close",
+    });
+    expect(document.activeElement).toBe(closeButton);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(below));
+  });
+
+  test("Open again while fading out", async () => {
+    const user = userEvent.setup();
+    const { notifyError } = renderProvider();
+    const below = screen.getByRole("button", { name: "BELOW" });
+    below.focus();
+    notifyError({ title: "TEST: first", error: new Error("first") });
+    const dialog = await screen.findByRole("alertdialog");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBeTruthy());
+    await user.keyboard("{Escape}");
+    notifyError({ title: "TEST: second", error: new Error("second") });
+    // assert: it stays open with the new failure, after the fade-out would have ended
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const reopened = screen.getByRole("alertdialog");
+    expect(reopened.textContent).toContain("TEST: second");
+    expect(document.activeElement).toBe(within(reopened).getByRole("button", { name: "Close" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(below));
+  });
+
+  test("Do not take the focus back if it has been moved while fading out", async () => {
+    const user = userEvent.setup();
+    const { notifyError } = renderProvider();
+    const below = screen.getByRole("button", { name: "BELOW" });
+    below.focus();
+    notifyError({ title: "TEST: moved", error: new Error("moved") });
+    const dialog = await screen.findByRole("alertdialog");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBeTruthy());
+    await user.keyboard("{Escape}");
+    const other = document.createElement("button");
+    document.body.append(other);
+    try {
+      other.focus();
+      // assert
+      await waitFor(() => expect(dialog.isConnected).toBeFalsy());
+      expect(document.activeElement).toBe(other);
+    } finally {
+      other.remove();
+    }
+  });
+
   test("Keep it open on a click outside, and block the elements below", async () => {
     const user = userEvent.setup();
     const { notifyError, onClickBelow } = renderProvider();
@@ -186,8 +290,12 @@ describe("ErrorNotification", () => {
     // assert
     expect(onClickBelow).not.toHaveBeenCalled();
     const dialog = screen.getByRole("alertdialog");
-    // The modal takes the focus back, so the Escape key still works
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBeTruthy());
+    // The focus stays in the modal (in the dialog or on the container around it), so the Escape
+    // key still works
+    await waitFor(() => {
+      const active = document.activeElement;
+      expect(active === dialog.parentElement || dialog.contains(active)).toBeTruthy();
+    });
     await user.keyboard("{Escape}");
     // After closing, the button can be clicked again
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
