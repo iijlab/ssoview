@@ -3,7 +3,7 @@
  * @license BSD-3-Clause
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type SsoFlow } from "@/core/sso/sso-flow.ts";
 import {
@@ -13,6 +13,10 @@ import {
   buildSessionData,
   buildSessionResult,
 } from "./content-builders.ts";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 //
 // Helpers
@@ -132,6 +136,7 @@ const sampleResponseXml = `
 
 describe("buildSessionData", () => {
   it("maps SSO flow fields", () => {
+    vi.stubEnv("TZ", "Asia/Tokyo");
     const ssoFlow = makeSsoFlow({
       startedAt: "2026-01-01T00:00:00Z",
       endedAt: "2026-01-01T00:01:00Z",
@@ -141,8 +146,8 @@ describe("buildSessionData", () => {
 
     const result = buildSessionData(ssoFlow);
 
-    expect(result.sessionStartTime).toBe("2026-01-01T00:00:00Z");
-    expect(result.sessionEndTime).toBe("2026-01-01T00:01:00Z");
+    expect(result.sessionStartTime).toBe("2026-01-01 09:00:00.000 +09:00");
+    expect(result.sessionEndTime).toBe("2026-01-01 09:01:00.000 +09:00");
     expect(result.serviceProvider).toBe("sp.example.com");
     expect(result.identityProvider).toBe("idp.example.org");
   });

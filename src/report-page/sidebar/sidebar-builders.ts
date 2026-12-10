@@ -4,7 +4,7 @@
  */
 
 import { type HttpMessage } from "@/core/http/http-message.ts";
-import { getHttpStatusText } from "@/report-page/common/utils.ts";
+import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
 //
 // SequenceDiagram
@@ -51,7 +51,7 @@ function buildHttpMessageData(
   }
 
   return {
-    timestamp: httpMessage.observedAt,
+    timestamp: toLocalDateTimeText(httpMessage.observedAt),
     description: isRequest
       ? `${httpMessage.method} ${url.pathname}${url.search}`
       : `${httpMessage.statusCode} ${getHttpStatusText(httpMessage.statusCode)}`,

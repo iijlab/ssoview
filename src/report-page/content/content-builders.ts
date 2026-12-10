@@ -7,7 +7,7 @@ import type Protocol from "devtools-protocol";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { parseSamlpAuthnRequestXml, parseSamlpResponseXml } from "@/core/sso/saml-xml-parser.ts";
 import { type SsoFlow } from "@/core/sso/sso-flow.ts";
-import { getHttpStatusText } from "@/report-page/common/utils.ts";
+import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
 //
 // SessionOverview
@@ -80,8 +80,14 @@ export function buildSessionData(
   })();
 
   return {
-    sessionStartTime: ssoFlow.startedAt ?? "N/A",
-    sessionEndTime: ssoFlow.endedAt ?? "N/A",
+    sessionStartTime:
+      ssoFlow.startedAt !== undefined
+        ? toLocalDateTimeText(ssoFlow.startedAt, { withOffset: true })
+        : "N/A",
+    sessionEndTime:
+      ssoFlow.endedAt !== undefined
+        ? toLocalDateTimeText(ssoFlow.endedAt, { withOffset: true })
+        : "N/A",
     serviceProvider: ssoFlow.sp ?? "N/A",
     identityProvider: ssoFlow.idp ?? "N/A",
     samlVersion,

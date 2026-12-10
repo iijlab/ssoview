@@ -3,6 +3,21 @@
  * @license BSD-3-Clause
  */
 
+export function toLocalDateTimeText(dateTime: string, { withOffset = false } = {}): string {
+  let instant: Temporal.Instant;
+  try {
+    instant = Temporal.Instant.from(dateTime);
+  } catch (e) {
+    if (e instanceof RangeError) {
+      return dateTime;
+    }
+    throw e;
+  }
+  const zoned = instant.toZonedDateTimeISO(Temporal.Now.timeZoneId());
+  const text = zoned.toPlainDateTime().toString({ fractionalSecondDigits: 3 }).replace("T", " ");
+  return withOffset ? `${text} ${zoned.offset}` : text;
+}
+
 export function getHttpStatusText(httpStatusCode: number): string {
   switch (httpStatusCode) {
     case 200:

@@ -3,8 +3,48 @@
  * @license BSD-3-Clause
  */
 
-import { describe, expect, it } from "vitest";
-import { getHttpStatusText } from "./utils.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getHttpStatusText, toLocalDateTimeText } from "./utils.ts";
+
+describe("toLocalDateTimeText", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("formats the instant in the viewer's time zone without the T separator", () => {
+    vi.stubEnv("TZ", "Asia/Tokyo");
+
+    expect(toLocalDateTimeText("2026-01-01T00:00:00.123Z")).toBe("2026-01-01 09:00:00.123");
+  });
+
+  it("follows a different viewer time zone", () => {
+    vi.stubEnv("TZ", "America/New_York");
+
+    expect(toLocalDateTimeText("2026-01-01T00:00:00.123Z")).toBe("2025-12-31 19:00:00.123");
+  });
+
+  it("always shows milliseconds", () => {
+    vi.stubEnv("TZ", "UTC");
+
+    expect(toLocalDateTimeText("2026-01-01T00:00:00Z")).toBe("2026-01-01 00:00:00.000");
+  });
+
+  it("appends the UTC offset at that instant when requested", () => {
+    vi.stubEnv("TZ", "America/New_York");
+
+    expect(toLocalDateTimeText("2026-01-01T12:00:00.000Z", { withOffset: true })).toBe(
+      "2026-01-01 07:00:00.000 -05:00",
+    );
+    expect(toLocalDateTimeText("2026-07-01T12:00:00.000Z", { withOffset: true })).toBe(
+      "2026-07-01 08:00:00.000 -04:00",
+    );
+  });
+
+  it("returns the input unchanged when it is not an instant", () => {
+    expect(toLocalDateTimeText("2026-01-01T00:00:00")).toBe("2026-01-01T00:00:00");
+    expect(toLocalDateTimeText("not a date", { withOffset: true })).toBe("not a date");
+  });
+});
 
 describe("getHttpStatusText", () => {
   it("returns OK for 200", () => {
