@@ -4,6 +4,7 @@
  */
 
 import type Protocol from "devtools-protocol";
+import { Base64 } from "js-base64";
 import { expect, it, vi } from "vitest";
 import {
   emitAndWaitForContinuation,
@@ -63,4 +64,23 @@ it("continues non-SAML traffic without creating an SSO flow or keeping HTTP reco
 
   expect(await sw.stopMonitoring(tabId)).toBeUndefined();
   expect(sw.fake.chrome.debugger.detach).toHaveBeenCalledExactlyOnceWith({ tabId });
+});
+
+it("publishes a flow update to the side panel after starting through RPC", async () => {
+  const sw = await setUpServiceWorker();
+  expect(await sw.startMonitoring(tabId)).toBeUndefined();
+  const authnRequest =
+    '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="authn-1" Version="2.0"/>';
+  const body = new URLSearchParams({ SAMLRequest: Base64.encode(authnRequest) }).toString();
+
+  await emitAndWaitForContinuation(
+    sw.fake,
+    requestEvent("authn-request", "https://idp.example.com/sso", body),
+  );
+  await sw.waitForNotificationReads();
+
+  const summaries = await sw.getSessionSummaries(tabId);
+  expect(summaries).toEqual([expect.objectContaining({ capturing: true, status: "in_progress" })]);
+  expect(sw.updates).toEqual([{ tabId, sessionId: expect.any(String), summaries }]);
+  expect(await sw.stopMonitoring(tabId)).toBeUndefined();
 });

@@ -3,8 +3,10 @@
  * @license BSD-3-Clause
  */
 
-import { publishCaptureTerminatedEvent, publishSessionUpdateEvent } from "@/common/pubsub.ts";
-import { registerStartMonitoringHandler, registerStopMonitoringHandler } from "@/common/rpc.ts";
+import { publishSsoFlowUpdatedEvent } from "@/application/sso-flow-updated-event.ts";
+import { registerStartTracingCommandHandler } from "@/application/start-tracing-command.ts";
+import { registerStopTracingCommandHandler } from "@/application/stop-tracing-command.ts";
+import { publishTracingTerminatedEvent } from "@/application/tracing-terminated-event.ts";
 import { ingestHttpRequestForSaml, ingestHttpResponseForSaml } from "@/core/sso/saml-ingestor.ts";
 import { isTracedTab } from "@/core/tracing/tracing-state-query.ts";
 import { BadgeColor, hideBadge, showBadge } from "@/service-worker/action-icon.ts";
@@ -21,8 +23,8 @@ import {
 } from "@/service-worker/tracing-controller.ts";
 
 function init() {
-  registerStartMonitoringHandler(handleStartTracingCommand);
-  registerStopMonitoringHandler(handleStopTracingCommand);
+  registerStartTracingCommandHandler(handleStartTracingCommand);
+  registerStopTracingCommandHandler(handleStopTracingCommand);
 
   registerHttpInterceptionHandlers(
     async (tabId, httpRequest) => {
@@ -30,9 +32,9 @@ function init() {
       if (ssoTraceId instanceof Error) {
         console.warn("Failed to process HTTP request:", ssoTraceId);
       } else if (ssoTraceId !== undefined) {
-        const publishError = await publishSessionUpdateEvent(tabId, ssoTraceId);
+        const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
         if (publishError) {
-          console.warn("Failed to publish session update event:", publishError);
+          console.warn("Failed to publish SSO flow updated event:", publishError);
         }
       }
     },
@@ -41,9 +43,9 @@ function init() {
       if (ssoTraceId instanceof Error) {
         console.warn("Failed to process HTTP response:", ssoTraceId);
       } else if (ssoTraceId !== undefined) {
-        const publishError = await publishSessionUpdateEvent(tabId, ssoTraceId);
+        const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
         if (publishError) {
-          console.warn("Failed to publish session update event:", publishError);
+          console.warn("Failed to publish SSO flow updated event:", publishError);
         }
       }
     },
@@ -52,10 +54,9 @@ function init() {
   registerTracingTerminatedHandler(async (tabId) => {
     hideBadge();
 
-    // TODO: The detach reason is no longer used. This parameter will be removed.
-    const publishError = await publishCaptureTerminatedEvent(tabId, "unknown");
+    const publishError = await publishTracingTerminatedEvent(tabId);
     if (publishError) {
-      console.warn("Failed to publish monitoring terminated event:", publishError);
+      console.warn("Failed to publish tracing terminated event:", publishError);
     }
   });
 
