@@ -704,6 +704,31 @@ describe("detectSamlSignal", () => {
       });
     });
 
+    it("takes the top-level StatusCode of a failure Response", async () => {
+      const failureResponseXml = RESPONSE_XML.replace(
+        `<samlp:StatusCode Value="${STATUS_SUCCESS}"/>`,
+        '<samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder">' +
+          '<samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/>' +
+          "</samlp:StatusCode>",
+      );
+      expect(failureResponseXml).not.toBe(RESPONSE_XML);
+      const request = makeRequest({ url: await makeIdpLocationUrl(), method: "GET" });
+      const response = makeResponse({
+        url: "https://idp.example.org/sso",
+        headers: [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
+        body: `<html><body><form><input name="SAMLResponse" value="${Base64.encode(failureResponseXml)}"/></form></body></html>`,
+      });
+
+      const result = await detectSamlSignalFromHttpResponse(response, request);
+
+      expect(result).toEqual({
+        type: "IncomingSamlResponse",
+        correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
+        samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Responder",
+      });
+    });
+
     it("detects SAMLResponse with reversed attribute order", async () => {
       const requestUrl = await makeIdpLocationUrl();
       const request = makeRequest({ url: requestUrl, method: "GET" });

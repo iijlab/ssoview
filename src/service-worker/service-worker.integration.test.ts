@@ -8,11 +8,155 @@ import { Base64 } from "js-base64";
 import { expect, it, vi } from "vitest";
 import type { installFakeChrome } from "@/test-support/fake-chrome.ts";
 import {
+  authnRequestXml,
+  buildScenario,
   emitAndWaitForContinuation,
   requestEvent,
+  responseXml,
   setUpServiceWorker,
+  sha1SignedResponseXml,
   tabId,
 } from "@/test-support/service-worker-scenario.ts";
+
+// Synthetic SP-initiated flow: Redirect AuthnRequest, then POST Response.
+const spInitiatedSamlLogTypes = [
+  "UnauthenticatedResourceRequest",
+  "IncomingSamlAuthnRequest",
+  "OutgoingSamlAuthnRequest",
+  "IncomingSamlResponse",
+  "OutgoingSamlResponse",
+  "AuthenticatedResourceResponse",
+];
+// The IdP rejects the authentication and posts a failure Response back to the SP.
+const failureResponseXml =
+  '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="response-1" InResponseTo="authn-1">' +
+  '<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder">' +
+  '<samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/>' +
+  "</samlp:StatusCode>" +
+  "<samlp:StatusMessage>Authentication failed</samlp:StatusMessage></samlp:Status>" +
+  "</samlp:Response>";
+
+it("records a Redirect/POST SAML flow that the side panel and the report page read", async () => {
+  const { events, responseBodies, postBody, loginHtml, resourceHtml } = await buildScenario();
+  const sw = await setUpServiceWorker({ responseBodies });
+  expect(await sw.getSessionSummaries(tabId)).toEqual([]);
+
+  const startError = await sw.startMonitoring(tabId);
+  expect(startError).toBeUndefined();
+  expect(sw.fake.chrome.action.setBadgeText).toHaveBeenLastCalledWith(
+    { text: "REC" },
+    expect.any(Function),
+  );
+
+  for (const [index, event] of events.entries()) {
+    await emitAndWaitForContinuation(sw.fake, event);
+    await sw.waitForNotificationReads();
+    expect(sw.updates).toHaveLength(index);
+  }
+
+  const summaries = await sw.getSessionSummaries(tabId);
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toEqual([
+    expect.objectContaining({
+      protocol: "saml",
+      imported: false,
+      capturing: true,
+      sp: "sp.example.com",
+      idp: "idp.example.com",
+      status: "succeeded",
+      warning: [],
+    }),
+  ]);
+  const sessionId = summaries[0]!.sessionId;
+  expect(
+    sw.updates.map((update) => ({ tabId: update.tabId, sessionId: update.sessionId })),
+  ).toEqual(Array.from({ length: 5 }, () => ({ tabId, sessionId })));
+  for (const [index, update] of sw.updates.entries()) {
+    expect(update.summaries).toEqual([
+      expect.objectContaining({
+        sessionId,
+        capturing: true,
+        sp: "sp.example.com",
+        status: index === 4 ? "succeeded" : "in_progress",
+      }),
+    ]);
+  }
+
+  // Report page: opened with the session ID from the side panel.
+  const sessionData = await sw.getSessionData(sessionId);
+  if (sessionData instanceof Error) throw sessionData;
+  expect(sessionData.ssoFlow).toEqual(
+    expect.objectContaining({
+      id: sessionId,
+      protocol: "saml",
+      sp: "sp.example.com",
+      idp: "idp.example.com",
+      status: "succeeded",
+    }),
+  );
+  expect(sessionData.authnRequestXml).toBe(authnRequestXml);
+  expect(sessionData.responseXml).toBe(responseXml);
+  expect(Object.keys(sessionData.httpMessageRecord).toSorted()).toEqual([
+    "AuthenticatedResourceResponse",
+    "IncomingSamlAuthnRequest",
+    "IncomingSamlResponse",
+    "OutgoingSamlAuthnRequest",
+    "OutgoingSamlResponse",
+    "UnauthenticatedResourceRequest",
+  ]);
+  const messages = Object.values(sessionData.httpMessageRecord);
+  for (const [index, message] of messages.entries()) {
+    expect(message).toMatchObject({
+      tabId,
+      fetchRequestId: events[index]!.requestId,
+      url: events[index]!.request.url,
+    });
+    if (message.type === "Response") {
+      expect(message.httpTransactionId).toBe(messages[index - 1]!.httpTransactionId);
+    }
+  }
+  expect(messages.map((message) => message.body)).toEqual([
+    "",
+    undefined,
+    "",
+    loginHtml,
+    postBody,
+    resourceHtml,
+  ]);
+  const flowData = await sw.loadFlowData(sessionId);
+  if (flowData instanceof Error) throw flowData;
+  if (flowData.tracingSession.imported) throw new Error("Unexpected imported tracing session");
+  expect(flowData.tracingSession.endedAt).toBeUndefined();
+  expect(flowData.samlLogs.map((log) => log.type)).toEqual(spInitiatedSamlLogTypes);
+  expect(flowData.samlLogs.map((log) => log.httpMessageId)).toEqual(
+    flowData.httpMessages.map((message) => message.id),
+  );
+  for (const message of messages) {
+    expect(message.tracingSessionId).toBe(flowData.tracingSession.id);
+  }
+
+  // The badge stays REC while recording.
+  expect(sw.fake.chrome.action.setBadgeText).toHaveBeenCalledExactlyOnceWith(
+    { text: "REC" },
+    expect.any(Function),
+  );
+
+  const stopError = await sw.stopMonitoring(tabId);
+  expect(stopError).toBeUndefined();
+  expect(sw.fake.chrome.debugger.detach).toHaveBeenCalledExactlyOnceWith({ tabId });
+  expect(sw.fake.chrome.action.setBadgeText).toHaveBeenLastCalledWith(
+    { text: "" },
+    expect.any(Function),
+  );
+  expect(await sw.getSessionSummaries(tabId)).toEqual([{ ...summaries[0], capturing: false }]);
+  const stoppedFlowData = await sw.loadFlowData(sessionId);
+  if (stoppedFlowData instanceof Error) throw stoppedFlowData;
+  expect(stoppedFlowData.tracingSession).toEqual({
+    ...flowData.tracingSession,
+    endedAt: expect.any(String),
+  });
+  expect(sw.terminated).not.toHaveBeenCalled();
+});
 
 it("continues non-SAML traffic without creating an SSO flow or keeping HTTP records", async () => {
   // Synthetic non-SAML traffic: a page, a form POST redirected without SAML, and its target.
@@ -65,6 +209,100 @@ it("continues non-SAML traffic without creating an SSO flow or keeping HTTP reco
 
   expect(await sw.stopMonitoring(tabId)).toBeUndefined();
   expect(sw.fake.chrome.debugger.detach).toHaveBeenCalledExactlyOnceWith({ tabId });
+});
+
+it("reads a flow whose SAML Response reports a failure with a StatusMessage as failed without warnings", async () => {
+  const { events, responseBodies } = await buildScenario({ samlResponseXml: failureResponseXml });
+  const sw = await setUpServiceWorker({ responseBodies });
+
+  const startError = await sw.startMonitoring(tabId);
+  expect(startError).toBeUndefined();
+  // Run every step: the last one must not turn the failure into a success.
+  for (const event of events) {
+    await emitAndWaitForContinuation(sw.fake, event);
+  }
+
+  const summaries = await sw.getSessionSummaries(tabId);
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toEqual([
+    expect.objectContaining({
+      sp: "sp.example.com",
+      idp: "idp.example.com",
+      status: "failed",
+      warning: [],
+    }),
+  ]);
+  const sessionData = await sw.getSessionData(summaries[0]!.sessionId);
+  if (sessionData instanceof Error) throw sessionData;
+  expect(sessionData.ssoFlow.status).toBe("failed");
+  expect(Object.keys(sessionData.httpMessageRecord).toSorted()).toEqual([
+    "AuthenticatedResourceResponse",
+    "IncomingSamlAuthnRequest",
+    "IncomingSamlResponse",
+    "OutgoingSamlAuthnRequest",
+    "OutgoingSamlResponse",
+    "UnauthenticatedResourceRequest",
+  ]);
+  expect(sessionData.responseXml).toBe(failureResponseXml);
+  expect(sessionData.ssoFlow.warning).toEqual([]);
+});
+
+it("records a flow whose SAML Response carries only an encrypted assertion without warnings", async () => {
+  // The IdP encrypts the assertion; SSOView keeps the Response as is and does not decrypt it.
+  const encryptedResponseXml =
+    '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"' +
+    ' xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"' +
+    ' xmlns:xenc="http://www.w3.org/2001/04/xmlenc#" ID="response-1" InResponseTo="authn-1">' +
+    '<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>' +
+    "<saml:EncryptedAssertion><xenc:EncryptedData><xenc:CipherData>" +
+    "<xenc:CipherValue>c3ludGhldGljLWNpcGhlcnRleHQ=</xenc:CipherValue>" +
+    "</xenc:CipherData></xenc:EncryptedData></saml:EncryptedAssertion>" +
+    "</samlp:Response>";
+  const { events, responseBodies } = await buildScenario({ samlResponseXml: encryptedResponseXml });
+  const sw = await setUpServiceWorker({ responseBodies });
+
+  const startError = await sw.startMonitoring(tabId);
+  expect(startError).toBeUndefined();
+  for (const event of events) {
+    await emitAndWaitForContinuation(sw.fake, event);
+  }
+
+  const summaries = await sw.getSessionSummaries(tabId);
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toEqual([
+    expect.objectContaining({
+      sp: "sp.example.com",
+      idp: "idp.example.com",
+      status: "succeeded",
+      warning: [],
+    }),
+  ]);
+  const sessionData = await sw.getSessionData(summaries[0]!.sessionId);
+  if (sessionData instanceof Error) throw sessionData;
+  expect(sessionData.responseXml).toBe(encryptedResponseXml);
+  expect(sessionData.ssoFlow.warning).toEqual([]);
+});
+
+it("warns the side panel and the report page about a SAML Response signed with SHA-1", async () => {
+  const { events, responseBodies } = await buildScenario({
+    samlResponseXml: sha1SignedResponseXml,
+  });
+  const sw = await setUpServiceWorker({ responseBodies });
+
+  const startError = await sw.startMonitoring(tabId);
+  expect(startError).toBeUndefined();
+  for (const event of events) {
+    await emitAndWaitForContinuation(sw.fake, event);
+  }
+
+  const summaries = await sw.getSessionSummaries(tabId);
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toEqual([
+    expect.objectContaining({ status: "succeeded", warning: ["Weak signature algorithm"] }),
+  ]);
+  const sessionData = await sw.getSessionData(summaries[0]!.sessionId);
+  if (sessionData instanceof Error) throw sessionData;
+  expect(sessionData.ssoFlow.warning).toEqual(["Weak signature algorithm"]);
 });
 
 it("publishes a flow update to the side panel after starting through RPC", async () => {
