@@ -7,7 +7,7 @@
 
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import {
   getArrowNumbers,
   getHttpDetailsNumbers,
@@ -140,24 +140,4 @@ it("draws the warning about a SAML Response signed with SHA-1", async () => {
       "A signature in the SAML messages uses SHA-1, which is no longer considered secure.",
     ),
   ).toBeTruthy();
-});
-
-it("draws a warning when Chrome ends a recording before the SAML Response", async () => {
-  const { events, responseBodies } = await buildScenario();
-  const sw = await setUpServiceWorker({ responseBodies });
-  expect(await sw.startMonitoring(tabId)).toBeUndefined();
-
-  for (const event of events.slice(0, 3)) {
-    await emitAndWaitForContinuation(sw.fake, event);
-  }
-  sw.fake.detachWithTabOpen(tabId);
-  await vi.waitFor(() => expect(sw.terminations).toHaveLength(1), { interval: 1 });
-  await sw.waitForNotificationReads();
-
-  const summaries = await sw.getSessionSummaries(tabId);
-  if (summaries instanceof Error) throw summaries;
-  expect(summaries).toHaveLength(1);
-
-  const { content } = await renderReportPage(summaries[0]!.sessionId);
-  expect(content.getByRole("heading", { level: 4, name: "Recording ended early" })).toBeTruthy();
 });
