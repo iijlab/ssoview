@@ -1002,3 +1002,65 @@ describe("parseSamlpResponseXml", () => {
     expect(assertion.signature.keyInfo.keyName.$$content).toBe("my-signing-key");
   });
 });
+
+describe("parseSamlpResponseXml with StatusMessage and StatusDetail", () => {
+  function makeResponseXml(statusChildren: string): string {
+    return `
+<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+  ID="_resp_status" Version="2.0" IssueInstant="2026-01-01T00:00:05Z">
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder"/>
+    ${statusChildren}
+  </samlp:Status>
+</samlp:Response>
+`;
+  }
+
+  function parseStatus(statusChildren: string) {
+    const result = parseSamlpResponseXml(makeResponseXml(statusChildren));
+    expect(result).not.toBeInstanceOf(Error);
+    if (result instanceof Error) throw result;
+    expect(result.status).not.toBeInstanceOf(Error);
+    if (result.status instanceof Error) throw result.status;
+    return result.status;
+  }
+
+  it("keeps the StatusMessage text", () => {
+    const status = parseStatus("<samlp:StatusMessage>User not found</samlp:StatusMessage>");
+
+    expect(status.statusMessage).toBe("User not found");
+  });
+
+  it("detects the presence of StatusDetail with an arbitrary child", () => {
+    const status = parseStatus(
+      '<samlp:StatusDetail><x:Foo xmlns:x="urn:example">bar</x:Foo></samlp:StatusDetail>',
+    );
+
+    expect(status.hasStatusDetail).toBe(true);
+  });
+
+  it("leaves both undefined or false when StatusMessage and StatusDetail are absent", () => {
+    const status = parseStatus("");
+
+    expect(status.statusMessage).toBeUndefined();
+    expect(status.hasStatusDetail).toBe(false);
+  });
+
+  it("treats an empty StatusMessage as absent", () => {
+    const status = parseStatus("<samlp:StatusMessage/>");
+
+    expect(status.statusMessage).toBeUndefined();
+  });
+
+  it("does not warn for a Status with StatusCode, StatusMessage and StatusDetail", () => {
+    const warnSpy = vi.spyOn(console, "warn");
+
+    parseStatus(`
+      <samlp:StatusMessage>User not found</samlp:StatusMessage>
+      <samlp:StatusDetail><x:Foo xmlns:x="urn:example">bar</x:Foo></samlp:StatusDetail>
+    `);
+
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+});

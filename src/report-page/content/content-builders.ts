@@ -101,6 +101,7 @@ export function buildSessionData(
 type SessionResult = {
   status: string;
   description: string;
+  statusMessage?: string;
 };
 
 export function buildSessionResult(
@@ -124,12 +125,14 @@ export function buildSessionResult(
   }
 
   const status = unwrap(parsed.status);
+  const statusMessage = status?.statusMessage;
   const statusCode = unwrap(status?.statusCode);
   const value = unwrap(statusCode?.$value);
   if (!value) {
     return {
       status: "Unknown",
       description: "StatusCode value not found in SAML Response.",
+      statusMessage,
     };
   }
   const shortStatusCode = value.split(":").pop()!;
@@ -142,10 +145,12 @@ export function buildSessionResult(
     ? {
         status: `${shortStatusCode}:${subShortStatusCode}`,
         description: `${describeStatusCode(shortStatusCode)} ${describeStatusCode(subShortStatusCode)}`,
+        statusMessage,
       }
     : {
         status: shortStatusCode,
         description: describeStatusCode(shortStatusCode),
+        statusMessage,
       };
 }
 
@@ -367,6 +372,8 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
   const attributeStatements = unwrap(assertion?.attributeStatements);
   const attributes = unwrap(attributeStatements?.[0]?.attributes);
 
+  const status = unwrap(parsed.status);
+
   const sections: SamlMessageSection[] = [
     {
       title: "Response",
@@ -400,8 +407,18 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
       fields: [
         {
           name: "StatusCode",
-          value: unwrap(unwrap(unwrap(parsed.status)?.statusCode)?.$value) ?? "",
+          value: unwrap(unwrap(status?.statusCode)?.$value) ?? "",
           description: "Response status",
+        },
+        {
+          name: "StatusMessage",
+          value: status?.statusMessage ?? "",
+          description: "Message from the SAML responder",
+        },
+        {
+          name: "StatusDetail",
+          value: status?.hasStatusDetail ? "Present (content not displayed)" : "",
+          description: "Additional status details",
         },
       ].filter((f) => f.value !== ""),
     },

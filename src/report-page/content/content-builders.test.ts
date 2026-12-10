@@ -252,6 +252,65 @@ describe("buildSessionResult", () => {
     expect(result.description).toContain("authenticate the principal");
   });
 
+  it("returns the StatusMessage when the Response has one", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r3" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder"/>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildSessionResult(makeSsoFlow(), undefined, responseXml);
+
+    expect(result.status).toBe("Responder");
+    expect(result.statusMessage).toBe("User not found");
+  });
+
+  it("returns the StatusMessage along with a sub-status code", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r5" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder">
+            <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/>
+          </samlp:StatusCode>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildSessionResult(makeSsoFlow(), undefined, responseXml);
+
+    expect(result.status).toBe("Responder:AuthnFailed");
+    expect(result.statusMessage).toBe("User not found");
+  });
+
+  it("returns the StatusMessage even when the StatusCode value is missing", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r6" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode/>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildSessionResult(makeSsoFlow(), undefined, responseXml);
+
+    expect(result.status).toBe("Unknown");
+    expect(result.statusMessage).toBe("User not found");
+  });
+
+  it("returns no statusMessage when the Response has none", () => {
+    const result = buildSessionResult(makeSsoFlow(), undefined, sampleResponseXml);
+
+    expect(result.statusMessage).toBeUndefined();
+  });
+
   it("returns Unknown when responseXml is invalid", () => {
     const result = buildSessionResult(makeSsoFlow(), undefined, "<not-valid>");
 
@@ -391,6 +450,33 @@ describe("buildResponseDetails", () => {
     const section = findSection(result?.sections, "Status");
 
     expect(findField(section, "StatusCode")).toBe("urn:oasis:names:tc:SAML:2.0:status:Success");
+  });
+
+  it("shows StatusMessage and StatusDetail rows when the Status has them", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r4" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder"/>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+          <samlp:StatusDetail><x:Foo xmlns:x="urn:example">bar</x:Foo></samlp:StatusDetail>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildResponseDetails(responseXml);
+    const section = findSection(result?.sections, "Status");
+
+    expect(findField(section, "StatusMessage")).toBe("User not found");
+    expect(findField(section, "StatusDetail")).toBe("Present (content not displayed)");
+  });
+
+  it("hides StatusMessage and StatusDetail rows when the Status lacks them", () => {
+    const result = buildResponseDetails(sampleResponseXml);
+    const section = findSection(result?.sections, "Status");
+
+    expect(findField(section, "StatusMessage")).toBeUndefined();
+    expect(findField(section, "StatusDetail")).toBeUndefined();
   });
 
   it("builds Subject section", () => {

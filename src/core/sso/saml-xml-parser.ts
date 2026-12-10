@@ -343,6 +343,8 @@ function toSamlpResponse(elem: Record<string, unknown>): SamlpResponse {
 // </complexType>
 export type SamlpStatus = {
   statusCode: SamlpStatusCode | Error;
+  statusMessage: string | undefined;
+  hasStatusDetail: boolean;
 };
 
 function toSamlpStatus(elem: Record<string, unknown>): SamlpStatus {
@@ -352,11 +354,24 @@ function toSamlpStatus(elem: Record<string, unknown>): SamlpStatus {
       ? new Error("StatusCode element not found")
       : toSamlpStatusCode(statusCodeElem);
 
-  warnUnhandledKeys("Status", elem, ["StatusCode"]);
+  const statusMessageElem = getChildElement(elem, "StatusMessage");
+  const statusMessage = statusMessageElem && toSamlpStatusMessage(statusMessageElem);
+  const hasStatusDetail = getChildElement(elem, "StatusDetail") !== undefined;
+
+  warnUnhandledKeys("Status", elem, ["StatusCode", "StatusMessage", "StatusDetail"]);
 
   return {
     statusCode,
+    statusMessage,
+    hasStatusDetail,
   };
+}
+
+// <element name="StatusMessage" type="string"/>
+function toSamlpStatusMessage(elem: Record<string, unknown>): string | undefined {
+  warnUnhandledKeys("StatusMessage", elem, ["#text"]);
+
+  return getStringContent(elem) || undefined;
 }
 
 // <element name="StatusCode" type="samlp:StatusCodeType"/>
