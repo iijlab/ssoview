@@ -119,9 +119,10 @@ function updateSsoFlow(ssoFlow: ReducedSsoFlow, samlLog: SamlLog): ReducedSsoFlo
       ? "idp"
       : "sp";
 
+  // Classified by InResponseTo alone. An IdP that cannot identify the AuthnRequest also omits it,
+  // so such an SP Initiated SSO is classified as idp (SAML Core 3.2.2).
   const initiator =
-    (samlLog.type === "IncomingSamlResponse" || samlLog.type === "OutgoingSamlResponse") &&
-    samlLog.hasInResponseTo !== undefined
+    samlLog.type === "IncomingSamlResponse" || samlLog.type === "OutgoingSamlResponse"
       ? samlLog.hasInResponseTo
         ? "sp"
         : "idp"
