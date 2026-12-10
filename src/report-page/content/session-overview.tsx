@@ -36,6 +36,11 @@ export function SessionOverview({ ssoFlow, authnRequestXml, responseXml }: Sessi
             </span>
             <span className="text-sm text-gray-400">{sessionResult.description}</span>
           </div>
+          {sessionResult.statusMessage !== undefined && (
+            <p className="mt-3 text-sm wrap-anywhere whitespace-pre-line text-gray-400">
+              StatusMessage: {sessionResult.statusMessage}
+            </p>
+          )}
         </div>
       </section>
 

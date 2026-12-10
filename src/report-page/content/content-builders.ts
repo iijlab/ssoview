@@ -47,10 +47,15 @@ export function buildSessionData(
       ? authnRequest.$protocolBinding
       : "N/A";
 
+  const missingAssertionText =
+    response && !(response instanceof Error) && 0 < response.encryptedAssertionCount
+      ? "Encrypted (decryption not supported)"
+      : "N/A";
+
   const userId = (() => {
     if (!response || response instanceof Error) return "N/A";
     const assertions = response.assertions;
-    if (!assertions || assertions instanceof Error) return "N/A";
+    if (!assertions || assertions instanceof Error) return missingAssertionText;
     const assertion = assertions[0];
     if (!assertion || assertion instanceof Error) return "N/A";
     const subject = assertion.subject;
@@ -64,7 +69,7 @@ export function buildSessionData(
   const authenticationMethod = (() => {
     if (!response || response instanceof Error) return "N/A";
     const assertions = response.assertions;
-    if (!assertions || assertions instanceof Error) return "N/A";
+    if (!assertions || assertions instanceof Error) return missingAssertionText;
     const assertion = assertions[0];
     if (!assertion || assertion instanceof Error) return "N/A";
     const authnStatements = assertion.authnStatements;
@@ -101,6 +106,7 @@ export function buildSessionData(
 type SessionResult = {
   status: string;
   description: string;
+  statusMessage?: string;
 };
 
 export function buildSessionResult(
@@ -124,12 +130,14 @@ export function buildSessionResult(
   }
 
   const status = unwrap(parsed.status);
+  const statusMessage = status?.statusMessage;
   const statusCode = unwrap(status?.statusCode);
   const value = unwrap(statusCode?.$value);
   if (!value) {
     return {
       status: "Unknown",
       description: "StatusCode value not found in SAML Response.",
+      statusMessage,
     };
   }
   const shortStatusCode = value.split(":").pop()!;
@@ -142,10 +150,12 @@ export function buildSessionResult(
     ? {
         status: `${shortStatusCode}:${subShortStatusCode}`,
         description: `${describeStatusCode(shortStatusCode)} ${describeStatusCode(subShortStatusCode)}`,
+        statusMessage,
       }
     : {
         status: shortStatusCode,
         description: describeStatusCode(shortStatusCode),
+        statusMessage,
       };
 }
 
@@ -367,6 +377,8 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
   const attributeStatements = unwrap(assertion?.attributeStatements);
   const attributes = unwrap(attributeStatements?.[0]?.attributes);
 
+  const status = unwrap(parsed.status);
+
   const sections: SamlMessageSection[] = [
     {
       title: "Response",
@@ -393,6 +405,11 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
           value: unwrap(unwrap(parsed.issuer)?.$$content) ?? "",
           description: "IdP entity ID",
         },
+        {
+          name: "EncryptedAssertion",
+          value: 0 < parsed.encryptedAssertionCount ? String(parsed.encryptedAssertionCount) : "",
+          description: "Number of encrypted assertions (decryption not supported)",
+        },
       ].filter((f) => f.value !== ""),
     },
     {
@@ -400,8 +417,18 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
       fields: [
         {
           name: "StatusCode",
-          value: unwrap(unwrap(unwrap(parsed.status)?.statusCode)?.$value) ?? "",
+          value: unwrap(unwrap(status?.statusCode)?.$value) ?? "",
           description: "Response status",
+        },
+        {
+          name: "StatusMessage",
+          value: status?.statusMessage ?? "",
+          description: "Message from the SAML responder",
+        },
+        {
+          name: "StatusDetail",
+          value: status?.hasStatusDetail ? "Present (content not displayed)" : "",
+          description: "Additional status details",
         },
       ].filter((f) => f.value !== ""),
     },
@@ -461,6 +488,16 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
         { name: "NameID", value: unwrap(nameId?.$$content) ?? "", description: "User identifier" },
         { name: "NameID Format", value: unwrap(nameId?.$format) ?? "", description: "Format" },
         {
+          name: "NameID NameQualifier",
+          value: unwrap(nameId?.$nameQualifier) ?? "",
+          description: "IdP that qualifies the identifier",
+        },
+        {
+          name: "NameID SPNameQualifier",
+          value: unwrap(nameId?.$spNameQualifier) ?? "",
+          description: "SP or affiliation that qualifies the identifier",
+        },
+        {
           name: "SubjectConfirmation Method",
           value: unwrap(subjectConfirmation?.$method) ?? "",
           description: "Confirmation method",
@@ -479,6 +516,11 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
           name: "SubjectConfirmationData Recipient",
           value: unwrap(subjectConfirmationData?.$recipient) ?? "",
           description: "Intended recipient",
+        },
+        {
+          name: "SubjectConfirmationData Address",
+          value: unwrap(subjectConfirmationData?.$address) ?? "",
+          description: "Client address allowed to present the assertion",
         },
       ].filter((f) => f.value !== ""),
     },
@@ -579,10 +621,11 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
             if (!attrName || !attrValues) return [];
             // Extract short name from URI (e.g., ".../claims/tenantid" -> "tenantid")
             const shortName = attrName.split("/").pop() ?? attrName;
+            const friendlyName = unwrap(attr?.$friendlyName) ?? "";
             return attrValues.map((v) => ({
               name: shortName,
               value: unwrap(v?.$$content) ?? "",
-              description: "",
+              description: friendlyName,
             }));
           })
           .filter((f) => f.value !== "") ?? [],
@@ -610,6 +653,16 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
           value: unwrap(unwrap(authnContext?.authnContextClassRef)?.$$content) ?? "",
           description: "Authentication context class",
         },
+        {
+          name: "AuthnContextDeclRef",
+          value: unwrap(unwrap(authnContext?.authnContextDeclRef)?.$$content) ?? "",
+          description: "Authentication context declaration",
+        },
+        ...(unwrap(authnContext?.authenticatingAuthorities)?.map((a) => ({
+          name: "AuthenticatingAuthority",
+          value: unwrap(a.$$content) ?? "",
+          description: "Other authority involved in the authentication",
+        })) ?? []),
       ].filter((f) => f.value !== ""),
     },
   ].filter((s) => 0 < s.fields.length);

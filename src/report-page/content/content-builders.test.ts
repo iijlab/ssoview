@@ -49,6 +49,29 @@ const sampleAuthnRequestXml = `
 </samlp:AuthnRequest>
 `.trim();
 
+const encryptedResponseXml = `
+<samlp:Response
+  xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+  xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+  xmlns:xenc="http://www.w3.org/2001/04/xmlenc#"
+  ID="_resp456"
+  Version="2.0"
+  IssueInstant="2026-01-01T00:00:05Z">
+  <saml:Issuer>https://idp.example.org</saml:Issuer>
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+  </samlp:Status>
+  <saml:EncryptedAssertion>
+    <xenc:EncryptedData Type="http://www.w3.org/2001/04/xmlenc#Element">
+      <xenc:EncryptionMethod Algorithm="http://www.w3.org/2009/xmlenc11#aes256-gcm"/>
+      <xenc:CipherData>
+        <xenc:CipherValue>c3ludGhldGljLWNpcGhlcnRleHQ=</xenc:CipherValue>
+      </xenc:CipherData>
+    </xenc:EncryptedData>
+  </saml:EncryptedAssertion>
+</samlp:Response>
+`.trim();
+
 const sampleResponseXml = `
 <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
                 xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
@@ -130,6 +153,47 @@ const sampleResponseXml = `
 </samlp:Response>
 `.trim();
 
+const qualifiedResponseXml = `
+<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+                xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+                ID="_resp789"
+                Version="2.0"
+                IssueInstant="2026-01-01T00:00:05Z">
+  <saml:Issuer>https://idp.example.org</saml:Issuer>
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+  </samlp:Status>
+  <saml:Assertion ID="_assert789" Version="2.0" IssueInstant="2026-01-01T00:00:05Z">
+    <saml:Issuer>https://idp.example.org</saml:Issuer>
+    <saml:Subject>
+      <saml:NameID Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"
+                   NameQualifier="https://idp.example.org"
+                   SPNameQualifier="https://sp.example.com">c3ludGhldGljLXBlcnNpc3RlbnQtaWQ=</saml:NameID>
+      <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
+        <saml:SubjectConfirmationData Recipient="https://sp.example.com/acs"
+                                      NotOnOrAfter="2026-01-01T00:05:05Z"
+                                      Address="192.0.2.10"/>
+      </saml:SubjectConfirmation>
+    </saml:Subject>
+    <saml:AuthnStatement AuthnInstant="2026-01-01T00:00:00Z">
+      <saml:AuthnContext>
+        <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>
+        <saml:AuthnContextDeclRef>https://idp.example.org/authn-decl</saml:AuthnContextDeclRef>
+        <saml:AuthenticatingAuthority>https://upstream1.example.net</saml:AuthenticatingAuthority>
+        <saml:AuthenticatingAuthority>https://upstream2.example.net</saml:AuthenticatingAuthority>
+      </saml:AuthnContext>
+    </saml:AuthnStatement>
+    <saml:AttributeStatement>
+      <saml:Attribute Name="urn:oid:0.9.2342.19200300.100.1.3"
+                      NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri"
+                      FriendlyName="mail">
+        <saml:AttributeValue>user@example.com</saml:AttributeValue>
+      </saml:Attribute>
+    </saml:AttributeStatement>
+  </saml:Assertion>
+</samlp:Response>
+`.trim();
+
 //
 // Tests
 //
@@ -193,6 +257,41 @@ describe("buildSessionData", () => {
     );
   });
 
+  it("shows that the assertion is encrypted when the Response has only EncryptedAssertion", () => {
+    const result = buildSessionData(makeSsoFlow(), undefined, encryptedResponseXml);
+
+    expect(result.userId).toBe("Encrypted (decryption not supported)");
+    expect(result.authenticationMethod).toBe("Encrypted (decryption not supported)");
+  });
+
+  it("uses the plain assertion when the Response also has EncryptedAssertion", () => {
+    const plainAssertion = sampleResponseXml.match(/<saml:Assertion[\s\S]*<\/saml:Assertion>/)![0];
+    const result = buildSessionData(
+      makeSsoFlow(),
+      undefined,
+      encryptedResponseXml.replace("</samlp:Response>", `${plainAssertion}</samlp:Response>`),
+    );
+
+    expect(result.userId).toBe("3f7b3dcf-1674-4ecd-92c8-1544f346baf8");
+    expect(result.authenticationMethod).toBe(
+      "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport",
+    );
+  });
+
+  it("falls back to N/A when the Response has no assertion at all", () => {
+    const result = buildSessionData(
+      makeSsoFlow(),
+      undefined,
+      encryptedResponseXml.replace(
+        /<saml:EncryptedAssertion>[\s\S]*<\/saml:EncryptedAssertion>/,
+        "",
+      ),
+    );
+
+    expect(result.userId).toBe("N/A");
+    expect(result.authenticationMethod).toBe("N/A");
+  });
+
   it("always sets samlProfile to fixed value", () => {
     const result = buildSessionData(makeSsoFlow());
 
@@ -250,6 +349,65 @@ describe("buildSessionResult", () => {
     expect(result.status).toBe("Responder:AuthnFailed");
     expect(result.description).toContain("SAML responder");
     expect(result.description).toContain("authenticate the principal");
+  });
+
+  it("returns the StatusMessage when the Response has one", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r3" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder"/>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildSessionResult(makeSsoFlow(), undefined, responseXml);
+
+    expect(result.status).toBe("Responder");
+    expect(result.statusMessage).toBe("User not found");
+  });
+
+  it("returns the StatusMessage along with a sub-status code", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r5" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder">
+            <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/>
+          </samlp:StatusCode>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildSessionResult(makeSsoFlow(), undefined, responseXml);
+
+    expect(result.status).toBe("Responder:AuthnFailed");
+    expect(result.statusMessage).toBe("User not found");
+  });
+
+  it("returns the StatusMessage even when the StatusCode value is missing", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r6" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode/>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildSessionResult(makeSsoFlow(), undefined, responseXml);
+
+    expect(result.status).toBe("Unknown");
+    expect(result.statusMessage).toBe("User not found");
+  });
+
+  it("returns no statusMessage when the Response has none", () => {
+    const result = buildSessionResult(makeSsoFlow(), undefined, sampleResponseXml);
+
+    expect(result.statusMessage).toBeUndefined();
   });
 
   it("returns Unknown when responseXml is invalid", () => {
@@ -386,11 +544,52 @@ describe("buildResponseDetails", () => {
     expect(findField(section, "Issuer")).toBe("https://idp.example.org/SAML2");
   });
 
+  it("shows the EncryptedAssertion count in the Response section", () => {
+    const result = buildResponseDetails(encryptedResponseXml);
+    const section = findSection(result?.sections, "Response");
+
+    expect(findField(section, "EncryptedAssertion")).toBe("1");
+  });
+
+  it("omits the EncryptedAssertion field when the Response has none", () => {
+    const result = buildResponseDetails(sampleResponseXml);
+    const section = findSection(result?.sections, "Response");
+
+    expect(findField(section, "EncryptedAssertion")).toBeUndefined();
+  });
+
   it("builds Status section", () => {
     const result = buildResponseDetails(sampleResponseXml);
     const section = findSection(result?.sections, "Status");
 
     expect(findField(section, "StatusCode")).toBe("urn:oasis:names:tc:SAML:2.0:status:Success");
+  });
+
+  it("shows StatusMessage and StatusDetail rows when the Status has them", () => {
+    const responseXml = `
+      <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_r4" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:Status>
+          <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder"/>
+          <samlp:StatusMessage>User not found</samlp:StatusMessage>
+          <samlp:StatusDetail><x:Foo xmlns:x="urn:example">bar</x:Foo></samlp:StatusDetail>
+        </samlp:Status>
+      </samlp:Response>
+    `;
+
+    const result = buildResponseDetails(responseXml);
+    const section = findSection(result?.sections, "Status");
+
+    expect(findField(section, "StatusMessage")).toBe("User not found");
+    expect(findField(section, "StatusDetail")).toBe("Present (content not displayed)");
+  });
+
+  it("hides StatusMessage and StatusDetail rows when the Status lacks them", () => {
+    const result = buildResponseDetails(sampleResponseXml);
+    const section = findSection(result?.sections, "Status");
+
+    expect(findField(section, "StatusMessage")).toBeUndefined();
+    expect(findField(section, "StatusDetail")).toBeUndefined();
   });
 
   it("builds Subject section", () => {
@@ -469,6 +668,34 @@ describe("buildResponseDetails", () => {
     expect(findField(section, "emailaddress")).toBe("foo@example.com");
     expect(findField(section, "givenname")).toBe("Foo");
     expect(findField(section, "surname")).toBe("Bar");
+  });
+
+  it("shows the NameID qualifiers and the SubjectConfirmationData Address", () => {
+    const result = buildResponseDetails(qualifiedResponseXml);
+    const section = findSection(result?.sections, "Subject");
+
+    expect(findField(section, "NameID NameQualifier")).toBe("https://idp.example.org");
+    expect(findField(section, "NameID SPNameQualifier")).toBe("https://sp.example.com");
+    expect(findField(section, "SubjectConfirmationData Address")).toBe("192.0.2.10");
+  });
+
+  it("shows AuthnContextDeclRef and every AuthenticatingAuthority in AuthnStatement section", () => {
+    const result = buildResponseDetails(qualifiedResponseXml);
+    const section = findSection(result?.sections, "AuthnStatement");
+
+    expect(findField(section, "AuthnContextDeclRef")).toBe("https://idp.example.org/authn-decl");
+    expect(
+      section?.fields.filter((f) => f.name === "AuthenticatingAuthority").map((f) => f.value),
+    ).toEqual(["https://upstream1.example.net", "https://upstream2.example.net"]);
+  });
+
+  it("shows the FriendlyName of an attribute in the description column", () => {
+    const result = buildResponseDetails(qualifiedResponseXml);
+    const section = findSection(result?.sections, "AttributeStatement");
+    const field = section?.fields.find((f) => f.name === "urn:oid:0.9.2342.19200300.100.1.3");
+
+    expect(field?.value).toBe("user@example.com");
+    expect(field?.description).toBe("mail");
   });
 });
 
@@ -551,7 +778,7 @@ describe("buildHttpMessageDetails", () => {
 // Test helpers
 //
 
-type Section = { title: string; fields: { name: string; value: string }[] };
+type Section = { title: string; fields: { name: string; value: string; description: string }[] };
 
 function findSection(sections: Section[] | undefined, title: string): Section | undefined {
   return sections?.find((s) => s.title === title);
