@@ -53,7 +53,6 @@ function makeSamlLog(overrides: Record<string, unknown> = {}): SamlLog {
     observedAt: "2026-01-01T00:00:00Z",
     serverHostname: "sp.example.com",
     action: "test action",
-    step: 2,
     type: "IncomingSamlAuthnRequest",
     ...overrides,
   } as unknown as SamlLog;
@@ -69,9 +68,9 @@ describe("saveSamlLog", () => {
     });
   });
 
-  it("keeps logs of the same step as separate items", async () => {
-    await saveSamlLog(makeSamlLog({ id: "saml-log-1", step: 2 }));
-    await saveSamlLog(makeSamlLog({ id: "saml-log-2", step: 2 }));
+  it("keeps logs of the same type as separate items", async () => {
+    await saveSamlLog(makeSamlLog({ id: "saml-log-1" }));
+    await saveSamlLog(makeSamlLog({ id: "saml-log-2" }));
 
     expect(await findSamlLogsBySsoTraceId("sso-trace-1")).toHaveLength(2);
   });

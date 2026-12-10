@@ -21,12 +21,10 @@ function makeSamlLog(overrides: Partial<SamlLog>): SamlLog {
     observedAt: "2026-01-01T00:00:00.000Z",
     serverHostname: "sp.example.com",
     action: "test action",
-    step: 2,
     type: "IncomingSamlAuthnRequest",
     ...overrides,
   };
 
-  // Add default samlStatusCode for step 4 / 5
   if (
     (base.type === "IncomingSamlResponse" || base.type === "OutgoingSamlResponse") &&
     !("samlStatusCode" in base)
@@ -61,7 +59,6 @@ describe("deriveSsoFlowFromSamlLogs", () => {
   it("derives SSO flow from a single log", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
       makeSamlLog({
-        step: 2,
         type: "IncomingSamlAuthnRequest",
         action: "Service Provider issues SAML AuthnRequest",
       }),
@@ -83,9 +80,9 @@ describe("deriveSsoFlowFromSamlLogs", () => {
 
   it("sets status to in_progress before step 6", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
-      makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest" }),
-      makeSamlLog({ step: 3, type: "OutgoingSamlAuthnRequest" }),
-      makeSamlLog({ step: 4, type: "IncomingSamlResponse" }),
+      makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
+      makeSamlLog({ type: "OutgoingSamlAuthnRequest" }),
+      makeSamlLog({ type: "IncomingSamlResponse" }),
     ]);
 
     expect(result).toMatchObject({ status: "in_progress" });
@@ -93,8 +90,8 @@ describe("deriveSsoFlowFromSamlLogs", () => {
 
   it("sets status to succeeded when a step 6 log is present", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
-      makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest" }),
-      makeSamlLog({ step: 6, type: "AuthenticatedResourceResponse" }),
+      makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
+      makeSamlLog({ type: "AuthenticatedResourceResponse" }),
     ]);
 
     expect(result).toMatchObject({ status: "succeeded" });
@@ -102,13 +99,12 @@ describe("deriveSsoFlowFromSamlLogs", () => {
 
   it("sets status to failed when the samlStatusCode is not Success", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
-      makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest" }),
+      makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
       makeSamlLog({
-        step: 4,
         type: "IncomingSamlResponse",
         samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Requester",
       }),
-      makeSamlLog({ step: 6, type: "AuthenticatedResourceResponse" }),
+      makeSamlLog({ type: "AuthenticatedResourceResponse" }),
     ]);
 
     expect(result).toMatchObject({ status: "failed" });
@@ -117,12 +113,10 @@ describe("deriveSsoFlowFromSamlLogs", () => {
   it("sets startedAt and endedAt from the observedAt", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
       makeSamlLog({
-        step: 2,
         type: "IncomingSamlAuthnRequest",
         observedAt: "2026-01-01T00:00:00.000Z",
       }),
       makeSamlLog({
-        step: 6,
         type: "AuthenticatedResourceResponse",
         observedAt: "2026-01-01T00:00:05.000Z",
       }),
@@ -137,7 +131,6 @@ describe("deriveSsoFlowFromSamlLogs", () => {
   it("does not set endedAt when status is in_progress", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
       makeSamlLog({
-        step: 2,
         type: "IncomingSamlAuthnRequest",
         observedAt: "2026-01-01T00:00:00.000Z",
       }),
@@ -149,9 +142,9 @@ describe("deriveSsoFlowFromSamlLogs", () => {
 
   it("assigns the serverHostname to sp or idp by the step", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
-      makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest", serverHostname: "sp.example.com" }),
-      makeSamlLog({ step: 3, type: "OutgoingSamlAuthnRequest", serverHostname: "idp.example.org" }),
-      makeSamlLog({ step: 5, type: "OutgoingSamlResponse", serverHostname: "second-sp.com" }),
+      makeSamlLog({ type: "IncomingSamlAuthnRequest", serverHostname: "sp.example.com" }),
+      makeSamlLog({ type: "OutgoingSamlAuthnRequest", serverHostname: "idp.example.org" }),
+      makeSamlLog({ type: "OutgoingSamlResponse", serverHostname: "second-sp.com" }),
     ]);
 
     expect(result).toMatchObject({ sp: "sp.example.com", idp: "idp.example.org" });
@@ -206,9 +199,9 @@ describe("deriveSsoFlowFromSamlLogs", () => {
 
   it("sets action to the last log's action", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
-      makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest", action: "first action" }),
-      makeSamlLog({ step: 3, type: "OutgoingSamlAuthnRequest", action: "second action" }),
-      makeSamlLog({ step: 4, type: "IncomingSamlResponse", action: "third action" }),
+      makeSamlLog({ type: "IncomingSamlAuthnRequest", action: "first action" }),
+      makeSamlLog({ type: "OutgoingSamlAuthnRequest", action: "second action" }),
+      makeSamlLog({ type: "IncomingSamlResponse", action: "third action" }),
     ]);
 
     expect(result).toMatchObject({ action: "third action" });
@@ -216,7 +209,7 @@ describe("deriveSsoFlowFromSamlLogs", () => {
 
   it("uses the SSO trace ID as the SSO flow ID", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
-      makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest" }),
+      makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
     ]);
 
     expect(result).toMatchObject({ id: "sso-trace-1", imported: false });
@@ -230,7 +223,7 @@ describe("deriveSsoFlowFromSamlLogs", () => {
     };
 
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, importedTracingSession, [
-      makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest" }),
+      makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
     ]);
 
     expect(result).toMatchObject({ imported: true });

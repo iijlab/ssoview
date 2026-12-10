@@ -26,43 +26,31 @@ type SamlLogBase = {
   action: string;
 };
 
-// [1] An unauthenticated UA requests a resource from the SP
 export type UnauthenticatedResourceRequest = SamlLogBase & {
-  step: 1;
   type: "UnauthenticatedResourceRequest";
 };
 
-// [2] The SP issues an AuthnRequest
 export type IncomingSamlAuthnRequest = SamlLogBase & {
-  step: 2;
   type: "IncomingSamlAuthnRequest";
 };
 
-// [3] The UA redirects the AuthnRequest to the IdP
 export type OutgoingSamlAuthnRequest = SamlLogBase & {
-  step: 3;
   type: "OutgoingSamlAuthnRequest";
 };
 
-// [4] The IdP issues a Response
 export type IncomingSamlResponse = SamlLogBase & {
-  step: 4;
   type: "IncomingSamlResponse";
   hasInResponseTo?: boolean;
   samlStatusCode: string;
 };
 
-// [5] The UA redirects the Response to the SP
 export type OutgoingSamlResponse = SamlLogBase & {
-  step: 5;
   type: "OutgoingSamlResponse";
   hasInResponseTo?: boolean;
   samlStatusCode: string;
 };
 
-// [6] The SP returns the resource
 export type AuthenticatedResourceResponse = SamlLogBase & {
-  step: 6;
   type: "AuthenticatedResourceResponse";
 };
 
@@ -101,21 +89,18 @@ export function newSamlLog(
     case "UnauthenticatedResourceRequest":
       return {
         ...base,
-        step: 1,
         type: samlSignal.type,
         action: "User Agent requests a secured resource at Service Provider",
       };
     case "IncomingSamlAuthnRequest":
       return {
         ...base,
-        step: 2,
         type: samlSignal.type,
         action: "Service Provider issues SAML AuthnRequest",
       };
     case "OutgoingSamlAuthnRequest":
       return {
         ...base,
-        step: 3,
         type: samlSignal.type,
         action:
           httpMessage.method === "POST"
@@ -125,7 +110,6 @@ export function newSamlLog(
     case "IncomingSamlResponse":
       return {
         ...base,
-        step: 4,
         type: samlSignal.type,
         action: "Identity Provider issues SAML Response",
         hasInResponseTo: samlSignal.hasInResponseTo,
@@ -134,7 +118,6 @@ export function newSamlLog(
     case "OutgoingSamlResponse":
       return {
         ...base,
-        step: 5,
         type: samlSignal.type,
         action:
           httpMessage.method === "POST"
@@ -146,7 +129,6 @@ export function newSamlLog(
     case "AuthenticatedResourceResponse":
       return {
         ...base,
-        step: 6,
         type: samlSignal.type,
         action: "Service Provider returns the requested resource",
       };
