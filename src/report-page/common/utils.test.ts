@@ -4,7 +4,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getHttpStatusText, toLocalDateTimeText } from "./utils.ts";
+import { type HttpMessage } from "@/core/http/http-message.ts";
+import { buildHttpMessageSlots, getHttpStatusText, toLocalDateTimeText } from "./utils.ts";
 
 describe("toLocalDateTimeText", () => {
   afterEach(() => {
@@ -137,5 +138,36 @@ describe("getHttpStatusText", () => {
 
   it("returns empty string for 0", () => {
     expect(getHttpStatusText(0)).toBe("");
+  });
+});
+
+describe("buildHttpMessageSlots", () => {
+  const httpMessage = { id: "msg" } as HttpMessage;
+
+  it("numbers the three slots of an IdP Initiated flow from 1", () => {
+    const slots = buildHttpMessageSlots("idp", {
+      IncomingSamlResponse: httpMessage,
+      OutgoingSamlResponse: httpMessage,
+      AuthenticatedResourceResponse: httpMessage,
+    });
+
+    expect(slots.map(({ type, sequenceNumber }) => [sequenceNumber, type])).toEqual([
+      [1, "IncomingSamlResponse"],
+      [2, "OutgoingSamlResponse"],
+      [3, "AuthenticatedResourceResponse"],
+    ]);
+  });
+
+  it("keeps a slot for a type missing from an SP Initiated flow", () => {
+    const slots = buildHttpMessageSlots("sp", {
+      UnauthenticatedResourceRequest: httpMessage,
+      OutgoingSamlAuthnRequest: httpMessage,
+      AuthenticatedResourceResponse: httpMessage,
+    });
+
+    expect(slots).toHaveLength(6);
+    expect(slots.filter((slot) => slot.httpMessage).map((slot) => slot.sequenceNumber)).toEqual([
+      1, 3, 6,
+    ]);
   });
 });

@@ -4,7 +4,6 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { type HttpMessage } from "@/core/http/http-message.ts";
 import { deriveSsoFlowFromSamlLogs } from "@/core/sso/saml-flow-factory.ts";
 import { type SsoFlow } from "@/core/sso/sso-flow.ts";
 import {
@@ -13,13 +12,13 @@ import {
   getSamlResponseXml,
   loadFlowData,
 } from "@/report-page/app-builders.ts";
-import { type ContentSectionId } from "@/report-page/common/types.ts";
+import { type ContentSectionId, type HttpMessageRecord } from "@/report-page/common/types.ts";
 import { Content } from "@/report-page/content/content.tsx";
 import { Sidebar } from "@/report-page/sidebar/sidebar.tsx";
 import "./app.css";
 
 type SessionData = {
-  httpMessageRecord: Record<number, HttpMessage>;
+  httpMessageRecord: HttpMessageRecord;
   ssoFlow: SsoFlow;
   authnRequestXml?: string;
   responseXml?: string;

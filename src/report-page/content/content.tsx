@@ -4,15 +4,15 @@
  */
 
 import { type RefObject } from "react";
-import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type SsoFlow } from "@/core/sso/sso-flow.ts";
-import { type ContentSectionId } from "@/report-page/common/types.ts";
+import { type ContentSectionId, type HttpMessageRecord } from "@/report-page/common/types.ts";
+import { buildHttpMessageSlots } from "@/report-page/common/utils.ts";
 import { HttpDetails } from "./http-details.tsx";
 import { SamlDetails } from "./saml-details.tsx";
 import { SessionOverview } from "./session-overview.tsx";
 
 type ContentProps = {
-  httpMessageRecord: Record<number, HttpMessage>;
+  httpMessageRecord: HttpMessageRecord;
   ssoFlow: SsoFlow;
   authnRequestXml?: string;
   responseXml?: string;
@@ -53,14 +53,14 @@ export function Content({
           <SamlDetails kind="response" rawXml={responseXml} />
         </section>
       )}
-      {Object.entries(httpMessageRecord).map(([stepStr, httpMessage]) => {
-        const step = Number(stepStr);
-        return (
-          <section key={httpMessage.id} ref={setSectionRef(`http-${step}`)}>
-            <HttpDetails httpMessage={httpMessage} sequenceNumber={step} />
-          </section>
-        );
-      })}
+      {buildHttpMessageSlots("sp", httpMessageRecord).map(
+        ({ type, sequenceNumber, httpMessage }) =>
+          httpMessage && (
+            <section key={httpMessage.id} ref={setSectionRef(`http-${type}`)}>
+              <HttpDetails httpMessage={httpMessage} sequenceNumber={sequenceNumber} />
+            </section>
+          ),
+      )}
     </div>
   );
 }

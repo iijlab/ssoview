@@ -4,9 +4,13 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type SsoFlow } from "@/core/sso/sso-flow.ts";
-import { type ArrowClickHandler, type ContentSectionId } from "@/report-page/common/types.ts";
+import {
+  type ArrowClickHandler,
+  type ContentSectionId,
+  type HttpMessageRecord,
+} from "@/report-page/common/types.ts";
+import { buildHttpMessageSlots } from "@/report-page/common/utils.ts";
 import { AuthPhase } from "./auth-phase.tsx";
 import { HttpArrow } from "./http-arrow.tsx";
 import { SamlArrow } from "./saml-arrow.tsx";
@@ -20,7 +24,7 @@ const OVERLAY_PADDING_INLINE = 8;
 const OVERLAY_PADDING_BLOCK = 16;
 
 type SequenceDiagramProps = {
-  httpMessageRecord: Record<number, HttpMessage>;
+  httpMessageRecord: HttpMessageRecord;
   ssoFlow: SsoFlow;
   activeSectionId: ContentSectionId;
   onArrowClick: ArrowClickHandler;
@@ -34,6 +38,7 @@ export function SequenceDiagram({
 }: SequenceDiagramProps) {
   const spHost = ssoFlow.sp ?? "<unknown>";
   const idpHost = ssoFlow.idp ?? "<unknown>";
+  const httpMessageSlots = buildHttpMessageSlots("sp", httpMessageRecord);
   const httpMessageDataRecord = buildHttpMessageDataRecord(spHost, idpHost, httpMessageRecord);
 
   //
@@ -250,38 +255,39 @@ export function SequenceDiagram({
 
       {/* SAML Context Layer */}
       <div ref={samlContextLayerContainerRef} className="absolute inset-0">
-        {2 in httpMessageRecord && 3 in httpMessageRecord && (
-          <div
-            ref={samlRequestRef}
-            className="absolute bg-purple-950/50 border border-purple-400 rounded-lg"
-            style={{
-              paddingInline: OVERLAY_PADDING_INLINE,
-              paddingBlock: OVERLAY_PADDING_BLOCK,
-              top: samlRequestLayout.top - OVERLAY_PADDING_BLOCK,
-              left: -OVERLAY_PADDING_INLINE,
-            }}
-          >
-            <div className="relative z-10">
-              <SamlArrow
-                ssoFlow={ssoFlow}
-                sectionId="saml-request"
-                containerWidth={diagramLayout.messageBlockWidth}
-                startX={diagramLayout.laneCenters["sp"]}
-                startY={samlRequestLayout.startY}
-                endX={diagramLayout.laneCenters["idp"]}
-                endY={samlRequestLayout.endY}
-                turnX={diagramLayout.laneCenters["user"]}
-                onClick={onArrowClick}
-                isActive={activeSectionId === "saml-request"}
-              />
+        {"IncomingSamlAuthnRequest" in httpMessageRecord &&
+          "OutgoingSamlAuthnRequest" in httpMessageRecord && (
+            <div
+              ref={samlRequestRef}
+              className="absolute bg-purple-950/50 border border-purple-400 rounded-lg"
+              style={{
+                paddingInline: OVERLAY_PADDING_INLINE,
+                paddingBlock: OVERLAY_PADDING_BLOCK,
+                top: samlRequestLayout.top - OVERLAY_PADDING_BLOCK,
+                left: -OVERLAY_PADDING_INLINE,
+              }}
+            >
+              <div className="relative z-10">
+                <SamlArrow
+                  ssoFlow={ssoFlow}
+                  sectionId="saml-request"
+                  containerWidth={diagramLayout.messageBlockWidth}
+                  startX={diagramLayout.laneCenters["sp"]}
+                  startY={samlRequestLayout.startY}
+                  endX={diagramLayout.laneCenters["idp"]}
+                  endY={samlRequestLayout.endY}
+                  turnX={diagramLayout.laneCenters["user"]}
+                  onClick={onArrowClick}
+                  isActive={activeSectionId === "saml-request"}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {(3 in httpMessageRecord ||
-          4 in httpMessageRecord ||
-          5 in httpMessageRecord ||
-          6 in httpMessageRecord) && (
+        {("OutgoingSamlAuthnRequest" in httpMessageRecord ||
+          "IncomingSamlResponse" in httpMessageRecord ||
+          "OutgoingSamlResponse" in httpMessageRecord ||
+          "AuthenticatedResourceResponse" in httpMessageRecord) && (
           <div
             className="absolute flex items-center justify-center"
             style={{
@@ -297,56 +303,63 @@ export function SequenceDiagram({
           </div>
         )}
 
-        {4 in httpMessageRecord && 5 in httpMessageRecord && (
-          <div
-            ref={samlResponseRef}
-            className="absolute bg-purple-950/50 border border-purple-400 rounded-lg"
-            style={{
-              paddingInline: OVERLAY_PADDING_INLINE,
-              paddingBlock: OVERLAY_PADDING_BLOCK,
-              top: samlResponseLayout.top - OVERLAY_PADDING_BLOCK,
-              left: -OVERLAY_PADDING_INLINE,
-            }}
-          >
-            <div className="relative z-10">
-              <SamlArrow
-                ssoFlow={ssoFlow}
-                sectionId="saml-response"
-                containerWidth={diagramLayout.messageBlockWidth}
-                startX={diagramLayout.laneCenters["idp"]}
-                startY={samlResponseLayout.startY}
-                endX={diagramLayout.laneCenters["sp"]}
-                endY={samlResponseLayout.endY}
-                turnX={diagramLayout.laneCenters["user"]}
-                onClick={onArrowClick}
-                isActive={activeSectionId === "saml-response"}
-              />
+        {"IncomingSamlResponse" in httpMessageRecord &&
+          "OutgoingSamlResponse" in httpMessageRecord && (
+            <div
+              ref={samlResponseRef}
+              className="absolute bg-purple-950/50 border border-purple-400 rounded-lg"
+              style={{
+                paddingInline: OVERLAY_PADDING_INLINE,
+                paddingBlock: OVERLAY_PADDING_BLOCK,
+                top: samlResponseLayout.top - OVERLAY_PADDING_BLOCK,
+                left: -OVERLAY_PADDING_INLINE,
+              }}
+            >
+              <div className="relative z-10">
+                <SamlArrow
+                  ssoFlow={ssoFlow}
+                  sectionId="saml-response"
+                  containerWidth={diagramLayout.messageBlockWidth}
+                  startX={diagramLayout.laneCenters["idp"]}
+                  startY={samlResponseLayout.startY}
+                  endX={diagramLayout.laneCenters["sp"]}
+                  endY={samlResponseLayout.endY}
+                  turnX={diagramLayout.laneCenters["user"]}
+                  onClick={onArrowClick}
+                  isActive={activeSectionId === "saml-response"}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          )}
       </div>
 
       {/* HTTP Context Layer */}
       <div ref={httpContextLayerContainerRef} className="absolute inset-0">
-        {Object.entries(httpMessageDataRecord).map(([stepStr, { from, to, ...props }]) => {
-          const step = Number(stepStr);
+        {httpMessageSlots.map(({ type, sequenceNumber }, i) => {
+          const httpMessageData = httpMessageDataRecord[type];
+          if (!httpMessageData) {
+            return null;
+          }
+          const { from, to, ...props } = httpMessageData;
+          const sectionId = `http-${type}` as const;
           return (
             <div
-              key={step}
+              key={type}
               className="absolute"
-              style={{ top: diagramLayout.httpMessageTops[step - 1] }}
+              style={{ top: diagramLayout.httpMessageTops[i] }}
               ref={(el) => {
-                httpMessageRefs.current[step - 1] = el;
+                httpMessageRefs.current[i] = el;
               }}
             >
               <HttpArrow
-                sequenceNumber={step}
+                sectionId={sectionId}
+                sequenceNumber={sequenceNumber}
                 {...props}
                 containerWidth={diagramLayout.messageBlockWidth}
                 startX={diagramLayout.laneCenters[from]}
                 endX={diagramLayout.laneCenters[to]}
                 onClick={onArrowClick}
-                isActive={activeSectionId === `http-${step}`}
+                isActive={activeSectionId === sectionId}
               />
             </div>
           );

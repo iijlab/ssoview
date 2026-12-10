@@ -4,28 +4,34 @@
  */
 
 import { type HttpMessage } from "@/core/http/http-message.ts";
+import { type SamlLog } from "@/core/sso/saml-log.ts";
+import { type HttpMessageRecord } from "@/report-page/common/types.ts";
 import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
 //
 // SequenceDiagram
 //
 
+type Lane = "user" | "sp" | "idp";
+
 type HttpMessageData = {
   timestamp: string;
   description: string;
-  from: "user" | "sp" | "idp";
-  to: "user" | "sp" | "idp";
+  from: Lane;
+  to: Lane;
   statusCode?: number;
 };
+
+type HttpMessageDataRecord = Partial<Record<SamlLog["type"], HttpMessageData>>;
 
 export function buildHttpMessageDataRecord(
   spHost: string,
   idpHost: string,
-  httpMessageRecord: Record<number, HttpMessage>,
-): Record<number, HttpMessageData> {
+  httpMessageRecord: HttpMessageRecord,
+): HttpMessageDataRecord {
   return Object.fromEntries(
-    Object.entries(httpMessageRecord).map(([step, httpMessage]) => [
-      step,
+    Object.entries(httpMessageRecord).map(([type, httpMessage]) => [
+      type,
       buildHttpMessageData(spHost, idpHost, httpMessage),
     ]),
   );

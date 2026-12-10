@@ -6,6 +6,7 @@
 import { type HttpSectionId } from "@/report-page/common/types.ts";
 
 type HttpArrowProps = {
+  sectionId: HttpSectionId;
   sequenceNumber: number;
   timestamp: string;
   description: string;
@@ -18,6 +19,7 @@ type HttpArrowProps = {
 };
 
 export function HttpArrow({
+  sectionId,
   sequenceNumber,
   timestamp,
   description,
@@ -71,7 +73,7 @@ export function HttpArrow({
         `}
           className={`cursor-pointer pointer-events-auto ${arrowColorClass}`}
           strokeWidth={isActive ? 3 : 2}
-          onClick={() => onClick?.(`http-${sequenceNumber}`)}
+          onClick={() => onClick?.(sectionId)}
         />
       </svg>
     </div>
