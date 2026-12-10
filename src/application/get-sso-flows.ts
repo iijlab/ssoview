@@ -6,8 +6,10 @@
 import { deriveSsoFlowFromSamlLogs } from "@/core/sso/saml-flow-factory.ts";
 import { findSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
 import { type SsoFlow, debugSsoFlow } from "@/core/sso/sso-flow.ts";
+import { deriveSsoFlowWarnings } from "@/core/sso/sso-flow-warning-query.ts";
 import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { findAllSsoTraces } from "@/core/sso/sso-trace-repository.ts";
+import { findAllTracingLifecycleEvents } from "@/core/tracing/tracing-event-repository.ts";
 import { getTracingSessions } from "@/core/tracing/tracing-session-query.ts";
 
 // NOTE: getSsoFlows has known inefficiencies (e.g., repeated data fetches),
@@ -28,6 +30,11 @@ export async function getSsoFlows(): Promise<SsoFlow[] | Error> {
   const ssoTraces = await findAllSsoTraces();
   if (ssoTraces instanceof Error) {
     return ssoTraces;
+  }
+
+  const tracingLifecycleEvents = await findAllTracingLifecycleEvents();
+  if (tracingLifecycleEvents instanceof Error) {
+    return tracingLifecycleEvents;
   }
 
   const ongoingTracingSession = tracingSessions.find((s) => !s.imported && s.endedAt === undefined);
@@ -54,9 +61,22 @@ export async function getSsoFlows(): Promise<SsoFlow[] | Error> {
       return httpMessages;
     }
 
+    const derivedSsoFlow = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      samlLogs,
+      httpMessages,
+    );
+
     const ssoFlow = {
-      ...deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs, httpMessages),
+      ...derivedSsoFlow,
       live: ssoTrace.id === ongoingSsoTraceId,
+      warning: deriveSsoFlowWarnings(
+        derivedSsoFlow,
+        samlLogs,
+        httpMessages,
+        tracingLifecycleEvents,
+      ),
     };
 
     ssoFlows.push(ssoFlow);

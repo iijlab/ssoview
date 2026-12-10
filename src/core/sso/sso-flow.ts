@@ -19,8 +19,13 @@ export type SsoFlow = {
   status?: SsoFlowStatus;
   idpHttpErrorStatusCode?: number;
   action?: string;
-  warning: string[];
+  warning: SsoFlowWarning[];
+  missingSamlLogTypes: SamlLog["type"][];
 };
+
+export type SsoFlowWarning = "Recording ended early" | "Some messages not recorded";
+
+export type DerivedSsoFlow = Omit<SsoFlow, "warning">;
 
 type SsoProtocol = "saml" | "oidc";
 

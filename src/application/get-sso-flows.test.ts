@@ -13,6 +13,8 @@ import { type SamlLog } from "@/core/sso/saml-log.ts";
 import { findSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
 import { findAllSsoTraces } from "@/core/sso/sso-trace-repository.ts";
+import { type TracingLifecycleEvent } from "@/core/tracing/tracing-event.ts";
+import { findAllTracingLifecycleEvents } from "@/core/tracing/tracing-event-repository.ts";
 import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 import { getTracingSessions } from "@/core/tracing/tracing-session-query.ts";
 import { getSsoFlows } from "./get-sso-flows.ts";
@@ -29,6 +31,10 @@ vi.mock("@/core/sso/saml-log-repository.ts", () => ({
   findSamlLogsBySsoTraceId: vi.fn(),
 }));
 
+vi.mock("@/core/tracing/tracing-event-repository.ts", () => ({
+  findAllTracingLifecycleEvents: vi.fn(),
+}));
+
 vi.mock("@/core/http/http-message-repository.ts", () => ({
   findHttpMessagesByIds: vi.fn(),
   findHttpMessagesByHttpTransactionIds: vi.fn(),
@@ -40,6 +46,7 @@ beforeEach(() => {
   vi.mocked(getTracingSessions).mockResolvedValue([]);
   vi.mocked(findAllSsoTraces).mockResolvedValue([]);
   vi.mocked(findSamlLogsBySsoTraceId).mockResolvedValue([]);
+  vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([]);
   vi.mocked(findHttpMessagesByIds).mockResolvedValue([]);
   vi.mocked(findHttpMessagesByHttpTransactionIds).mockResolvedValue([]);
 });
@@ -198,7 +205,7 @@ describe("getSsoFlows", () => {
   });
 
   it("skips an SSO trace whose tracing session is missing with a warning", async () => {
-    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, "warn");
     vi.mocked(getTracingSessions).mockResolvedValue([
       makeTracingSession({ id: "tracing-session-2" }),
     ]);
@@ -251,6 +258,67 @@ describe("getSsoFlows", () => {
     vi.mocked(getTracingSessions).mockResolvedValue([makeTracingSession()]);
     vi.mocked(findAllSsoTraces).mockResolvedValue([makeSsoTrace()]);
     vi.mocked(findSamlLogsBySsoTraceId).mockResolvedValue(error);
+
+    expect(await getSsoFlows()).toBe(error);
+  });
+});
+
+describe("getSsoFlows on a recording that stopped before the flow completed", () => {
+  const tabId = 1;
+  const recordingEndedEarlyWarning = "Recording ended early";
+
+  function makeTracingLifecycleEvents(
+    debuggingStopped: { detachedBy: "self" } | { detachedBy: "chrome"; detachReason: string },
+  ): TracingLifecycleEvent[] {
+    return [
+      { id: "event-1", recordedAt: "2025-12-31T23:59:59.000Z", type: "TracingStarted" },
+      { id: "event-2", recordedAt: "2025-12-31T23:59:59.000Z", type: "TabTracingStarted", tabId },
+      { id: "event-3", recordedAt: "2025-12-31T23:59:59.000Z", type: "DebuggingStarted", tabId },
+      {
+        id: "event-4",
+        recordedAt: "2026-01-01T00:00:01.000Z",
+        type: "DebuggingStopped",
+        tabId,
+        ...debuggingStopped,
+      },
+      { id: "event-5", recordedAt: "2026-01-01T00:00:01.000Z", type: "TabTracingStopped", tabId },
+      { id: "event-6", recordedAt: "2026-01-01T00:00:01.000Z", type: "TracingStopped" },
+    ];
+  }
+
+  beforeEach(() => {
+    vi.mocked(getTracingSessions).mockResolvedValue([makeTracingSession()]);
+    vi.mocked(findAllSsoTraces).mockResolvedValue([makeSsoTrace()]);
+    vi.mocked(findSamlLogsBySsoTraceId).mockResolvedValue([
+      makeSamlLog({ type: "UnauthenticatedResourceRequest" }),
+      makeSamlLog({}),
+    ]);
+    mockHttpMessages([{ id: "msg-1", tabId } as HttpMessage]);
+  });
+
+  it("warns on a flow in progress when Chrome detached the tab", async () => {
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(
+      makeTracingLifecycleEvents({ detachedBy: "chrome", detachReason: "target_closed" }),
+    );
+
+    expect(await getSsoFlows()).toMatchObject([
+      { status: "in_progress", warning: [recordingEndedEarlyWarning] },
+    ]);
+  });
+
+  it("propagates an error from the tracing lifecycle event store", async () => {
+    const error = new Error("error");
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(error);
+
+    expect(await getSsoFlows()).toBe(error);
+  });
+
+  it("propagates an error from the HTTP message store", async () => {
+    const error = new Error("error");
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(
+      makeTracingLifecycleEvents({ detachedBy: "chrome", detachReason: "target_closed" }),
+    );
+    vi.mocked(findHttpMessagesByIds).mockResolvedValue(error);
 
     expect(await getSsoFlows()).toBe(error);
   });

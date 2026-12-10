@@ -26,13 +26,10 @@ function makeSamlLog(overrides: Partial<SamlLog>): SamlLog {
     ...overrides,
   };
 
-  if (
-    (base.type === "IncomingSamlResponse" || base.type === "OutgoingSamlResponse") &&
-    !("samlStatusCode" in base)
-  ) {
+  if (base.type === "IncomingSamlResponse" || base.type === "OutgoingSamlResponse") {
     return {
-      ...base,
       samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Success",
+      ...base,
     } as SamlLog;
   }
 
@@ -79,7 +76,6 @@ describe("deriveSsoFlowFromSamlLogs", () => {
       sp: "sp.example.com",
       status: "in_progress",
       action: "Service Provider issues SAML AuthnRequest",
-      warning: [],
     });
     expect(result.idp).toBeUndefined();
   });
@@ -457,5 +453,95 @@ describe("an error response from the IdP", () => {
 
     expect(result).toMatchObject({ status: "failed", endedAt: "2026-01-01T00:00:00.000Z" });
     expect(result.idpHttpErrorStatusCode).toBeUndefined();
+  });
+});
+
+describe("missing SAML logs", () => {
+  const spInitiatedFlow: SamlLog[] = [
+    makeSamlLog({ type: "UnauthenticatedResourceRequest" }),
+    makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
+    makeSamlLog({ type: "OutgoingSamlAuthnRequest" }),
+    makeSamlLog({ type: "IncomingSamlResponse", hasInResponseTo: true }),
+    makeSamlLog({ type: "OutgoingSamlResponse", hasInResponseTo: true }),
+    makeSamlLog({ type: "AuthenticatedResourceResponse" }),
+  ];
+
+  it("finds nothing missing in a complete SP Initiated flow", () => {
+    const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, spInitiatedFlow, []);
+
+    expect(result).toMatchObject({ missingSamlLogTypes: [] });
+  });
+
+  it("finds the AuthnRequest missing when the Response has InResponseTo", () => {
+    const result = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      spInitiatedFlow.slice(3),
+      [],
+    );
+
+    expect(result).toMatchObject({
+      missingSamlLogTypes: [
+        "UnauthenticatedResourceRequest",
+        "IncomingSamlAuthnRequest",
+        "OutgoingSamlAuthnRequest",
+      ],
+    });
+  });
+
+  it("does not expect an AuthnRequest when the Response has no InResponseTo", () => {
+    const result = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      [
+        makeSamlLog({ type: "IncomingSamlResponse", hasInResponseTo: false }),
+        makeSamlLog({ type: "OutgoingSamlResponse", hasInResponseTo: false }),
+        makeSamlLog({ type: "AuthenticatedResourceResponse" }),
+      ],
+      [],
+    );
+
+    expect(result).toMatchObject({ missingSamlLogTypes: [] });
+  });
+
+  it("finds the IdP's Response missing in an IdP Initiated flow", () => {
+    const result = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      [
+        makeSamlLog({ type: "OutgoingSamlResponse", hasInResponseTo: false }),
+        makeSamlLog({ type: "AuthenticatedResourceResponse" }),
+      ],
+      [],
+    );
+
+    expect(result).toMatchObject({
+      missingSamlLogTypes: ["IncomingSamlResponse"],
+    });
+  });
+
+  it("finds a gap before a Response is recorded", () => {
+    const result = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      [
+        makeSamlLog({ type: "UnauthenticatedResourceRequest" }),
+        makeSamlLog({ type: "OutgoingSamlAuthnRequest" }),
+      ],
+      [],
+    );
+
+    expect(result).toMatchObject({ missingSamlLogTypes: ["IncomingSamlAuthnRequest"] });
+  });
+
+  it("does not count the types after the last recorded one", () => {
+    const result = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      spInitiatedFlow.slice(0, 3),
+      [],
+    );
+
+    expect(result).toMatchObject({ missingSamlLogTypes: [] });
   });
 });

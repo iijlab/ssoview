@@ -29,6 +29,7 @@ function makeSsoFlow(overrides: Partial<SsoFlow> = {}): SsoFlow {
     imported: false,
     live: false,
     warning: [],
+    missingSamlLogTypes: [],
     ...overrides,
   };
 }

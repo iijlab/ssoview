@@ -49,7 +49,12 @@ export function App() {
       const authnRequestXml = await getSamlAuthnRequestXml(httpMessageRecord);
       const responseXml = await getSamlResponseXml(httpMessageRecord);
 
-      setSessionData({ httpMessageRecord, ssoFlow, authnRequestXml, responseXml });
+      setSessionData({
+        httpMessageRecord,
+        ssoFlow: { ...ssoFlow, warning: [] },
+        authnRequestXml,
+        responseXml,
+      });
     };
 
     fetchSessionData();
