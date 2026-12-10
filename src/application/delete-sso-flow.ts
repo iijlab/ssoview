@@ -5,7 +5,7 @@
 
 import { deleteHttpMessages } from "@/core/http/http-message-repository.ts";
 import { deleteSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
-import { getHttpMessagesBySsoTraceId } from "@/core/sso/sso-trace-query.ts";
+import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { deleteSsoTrace, findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
 
 /**
@@ -23,7 +23,7 @@ export async function deleteSsoFlow(ssoTraceId: string): Promise<void | Error> {
     return;
   }
 
-  const httpMessages = await getHttpMessagesBySsoTraceId(ssoTrace.id);
+  const httpMessages = await getHttpMessagesBySsoTrace(ssoTrace);
   if (httpMessages instanceof Error) {
     return httpMessages;
   }

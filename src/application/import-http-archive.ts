@@ -3,6 +3,7 @@
  * @license BSD-3-Clause
  */
 
+import { v7 as uuidv7 } from "uuid";
 import { type HttpArchiveJson, parseHttpArchiveJson } from "@/core/http/http-archive.ts";
 import { type HttpMessage, type HttpRequest, type HttpResponse } from "@/core/http/http-message.ts";
 import { saveHttpMessage } from "@/core/http/http-message-repository.ts";
@@ -39,10 +40,9 @@ export async function importHttpArchive(
     return saveError;
   }
 
-  const httpMessages = httpArchive.httpMessages.map(({ tabId, fetchRequestId, ...m }) => ({
-    ...m,
-    tracingSessionId,
-  }));
+  const httpMessages = reissueHttpTransactionIds(
+    httpArchive.httpMessages.map(({ tabId, fetchRequestId, ...m }) => ({ ...m, tracingSessionId })),
+  );
 
   // Ideally we could just save all imported logs, but because the storage key
   // uses the session ID, we first parse the logs to detect the session ID.
@@ -91,6 +91,15 @@ export async function importHttpArchive(
   return [...ssoFlowIds];
 }
 
+function reissueHttpTransactionIds(httpMessages: HttpMessage[]): HttpMessage[] {
+  const reissuedHttpTransactionIds = new Map<string, string>();
+  return httpMessages.map((m) => {
+    const httpTransactionId = reissuedHttpTransactionIds.get(m.httpTransactionId) ?? uuidv7();
+    reissuedHttpTransactionIds.set(m.httpTransactionId, httpTransactionId);
+    return { ...m, httpTransactionId };
+  });
+}
+
 async function detectSamlSignal(
   httpMessage: HttpMessage,
   pairedHttpRequest: HttpRequest | undefined,
@@ -110,6 +119,8 @@ function getPairedHttpRequest(
   httpResponse: HttpResponse,
   httpMessages: HttpMessage[],
 ): HttpRequest | undefined {
-  const pairedHttpRequest = httpMessages.find((m) => m.id === httpResponse.pairedHttpRequestId);
-  return pairedHttpRequest?.type === "Request" ? pairedHttpRequest : undefined;
+  return httpMessages.find(
+    (m): m is HttpRequest =>
+      m.type === "Request" && m.httpTransactionId === httpResponse.httpTransactionId,
+  );
 }

@@ -10,6 +10,7 @@ import { newHttpArchive, parseHttpArchiveJson, toHttpArchiveJson } from "./http-
 function makeRequest(): HttpMessage {
   return {
     id: "msg-1",
+    httpTransactionId: "tx-1",
     tracingSessionId: "tracing-session-1",
     observedAt: "2026-01-01T00:00:00Z",
     tabId: 1,
@@ -26,7 +27,7 @@ describe("newHttpArchive", () => {
   it("wraps the messages with the format version", () => {
     const httpMessages = [makeRequest()];
 
-    expect(newHttpArchive(httpMessages)).toEqual({ version: 1, httpMessages });
+    expect(newHttpArchive(httpMessages)).toEqual({ version: 2, httpMessages });
   });
 });
 
@@ -53,16 +54,46 @@ describe("parseHttpArchiveJson", () => {
   });
 
   it("returns Error when the JSON is not an archive", () => {
-    const result = parseHttpArchiveJson('{"version":1}');
+    const result = parseHttpArchiveJson('{"version":2}');
 
     expect(result).toBeInstanceOf(Error);
     expect((result as Error).message).toBe("Invalid HTTP archive");
   });
 
   it("returns Error when a message is invalid", () => {
-    const result = parseHttpArchiveJson('{"version":1,"httpMessages":[{"id":"msg-1"}]}');
+    const result = parseHttpArchiveJson('{"version":2,"httpMessages":[{"id":"msg-1"}]}');
 
     expect(result).toBeInstanceOf(Error);
     expect((result as Error).message).toBe("Invalid HTTP archive");
+  });
+
+  it("returns Error for an archive of version 1, which has no transaction IDs", () => {
+    const json = JSON.stringify({ version: 1, httpMessages: [] });
+
+    const result = parseHttpArchiveJson(json);
+
+    expect(result).toBeInstanceOf(Error);
+    expect((result as Error).message).toBe("Invalid HTTP archive");
+  });
+
+  it("returns Error when a transaction has two requests", () => {
+    const json = toHttpArchiveJson(
+      newHttpArchive([makeRequest(), { ...makeRequest(), id: "msg-2" }]),
+    );
+
+    expect(parseHttpArchiveJson(json)).toBeInstanceOf(Error);
+  });
+
+  it("returns the archive when a transaction has a request and a response", () => {
+    const httpArchive = newHttpArchive([
+      makeRequest(),
+      { ...makeRequest(), id: "msg-2", type: "Response", statusCode: 200 } as HttpMessage,
+    ]);
+
+    expect(parseHttpArchiveJson(toHttpArchiveJson(httpArchive))).toEqual(httpArchive);
+  });
+
+  it("returns Error for an archive without a version", () => {
+    expect(parseHttpArchiveJson('{"httpMessages":[]}')).toBeInstanceOf(Error);
   });
 });

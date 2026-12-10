@@ -18,6 +18,7 @@ export function isHttpMessage(u: unknown): u is HttpMessage {
 type HttpMessageBase = {
   id: string;
   observedAt: string;
+  httpTransactionId: string;
   tracingSessionId: string;
   tabId?: number;
   fetchRequestId?: Protocol.Fetch.RequestId;
@@ -32,6 +33,7 @@ function isHttpMessageBase(u: unknown): u is HttpMessageBase {
     isObject(u) &&
     typeof u.id === "string" &&
     typeof u.observedAt === "string" &&
+    typeof u.httpTransactionId === "string" &&
     typeof u.tracingSessionId === "string" &&
     (typeof u.tabId === "number" || u.tabId === undefined) &&
     (typeof u.fetchRequestId === "string" || u.fetchRequestId === undefined) &&
@@ -63,16 +65,11 @@ function isHttpRequest(u: unknown): u is HttpRequest {
 export type HttpResponse = HttpMessageBase & {
   type: "Response";
   statusCode: number;
-  pairedHttpRequestId: string;
 };
 
 function isHttpResponse(u: unknown): u is HttpResponse {
   return (
-    isObject(u) &&
-    u.type === "Response" &&
-    typeof u.statusCode === "number" &&
-    typeof u.pairedHttpRequestId === "string" &&
-    isHttpMessageBase(u)
+    isObject(u) && u.type === "Response" && typeof u.statusCode === "number" && isHttpMessageBase(u)
   );
 }
 
@@ -85,6 +82,7 @@ export function newHttpRequest(
     id: uuidv7(),
     observedAt: new Date().toISOString(),
     type: "Request",
+    httpTransactionId: uuidv7(),
     tracingSessionId,
     tabId,
     fetchRequestId: requestPausedEvent.requestId,
@@ -116,6 +114,7 @@ export function newHttpResponse(
     id: uuidv7(),
     observedAt: new Date().toISOString(),
     type: "Response",
+    httpTransactionId: httpRequest.httpTransactionId,
     tracingSessionId,
     tabId,
     fetchRequestId: requestPausedEvent.requestId,
@@ -124,7 +123,6 @@ export function newHttpResponse(
     headers: requestPausedEvent.responseHeaders ?? [],
     body,
     statusCode,
-    pairedHttpRequestId: httpRequest.id,
   };
 }
 

@@ -40,6 +40,7 @@ function makeRequest(overrides: Record<string, unknown> = {}): HttpRequest {
   return {
     observedAt: "2026-01-01T00:00:00Z",
     type: "Request",
+    httpTransactionId: "tx-1",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
     fetchRequestId: "req-1",
@@ -55,6 +56,7 @@ function makeResponse(overrides: Record<string, unknown> = {}): HttpResponse {
   return {
     observedAt: "2026-01-01T00:00:00Z",
     type: "Response",
+    httpTransactionId: "tx-1",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
     fetchRequestId: "req-1",
@@ -148,7 +150,7 @@ describe("ingestHttpRequestForSaml", () => {
 describe("ingestHttpResponseForSaml", () => {
   it("saves the response and records the log with the paired request", async () => {
     const pairedRequest = makeRequest({ id: "msg-1" });
-    const response = makeResponse({ id: "msg-2", pairedHttpRequestId: "msg-1" });
+    const response = makeResponse({ id: "msg-2" });
     vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue({
       type: "IncomingSamlAuthnRequest",
       correlationKey: "correlation-key-1",

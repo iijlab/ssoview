@@ -8,12 +8,12 @@ import { type HttpMessage } from "@/core/http/http-message.ts";
 import { deleteHttpMessages } from "@/core/http/http-message-repository.ts";
 import { deleteSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
-import { getHttpMessagesBySsoTraceId } from "@/core/sso/sso-trace-query.ts";
+import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { deleteSsoTrace, findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
 import { deleteSsoFlow } from "./delete-sso-flow.ts";
 
 vi.mock("@/core/sso/sso-trace-query.ts", () => ({
-  getHttpMessagesBySsoTraceId: vi.fn(),
+  getHttpMessagesBySsoTrace: vi.fn(),
 }));
 
 vi.mock("@/core/sso/sso-trace-repository.ts", () => ({
@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.resetAllMocks();
 
   vi.mocked(findSsoTraceById).mockResolvedValue(makeSsoTrace());
-  vi.mocked(getHttpMessagesBySsoTraceId).mockResolvedValue([]);
+  vi.mocked(getHttpMessagesBySsoTrace).mockResolvedValue([]);
   vi.mocked(deleteSamlLogsBySsoTraceId).mockResolvedValue(undefined);
   vi.mocked(deleteSsoTrace).mockResolvedValue(undefined);
   vi.mocked(deleteHttpMessages).mockResolvedValue(undefined);
@@ -61,11 +61,11 @@ describe("deleteSsoFlow", () => {
   it("deletes the logs, the SSO trace, and then the HTTP messages of the SSO trace", async () => {
     const ssoTrace = makeSsoTrace();
     const httpMessages = [{ id: "msg-1" } as HttpMessage];
-    vi.mocked(getHttpMessagesBySsoTraceId).mockResolvedValue(httpMessages);
+    vi.mocked(getHttpMessagesBySsoTrace).mockResolvedValue(httpMessages);
 
     expect(await deleteSsoFlow("sso-trace-1")).toBeUndefined();
     expect(findSsoTraceById).toHaveBeenCalledWith("sso-trace-1");
-    expect(getHttpMessagesBySsoTraceId).toHaveBeenCalledWith("sso-trace-1");
+    expect(getHttpMessagesBySsoTrace).toHaveBeenCalledWith(ssoTrace);
     expect(deleteSamlLogsBySsoTraceId).toHaveBeenCalledWith("sso-trace-1");
     expect(deleteSsoTrace).toHaveBeenCalledWith(ssoTrace);
     expect(deleteHttpMessages).toHaveBeenCalledWith(httpMessages);
@@ -95,7 +95,7 @@ describe("deleteSsoFlow", () => {
 
   it("returns an error when the HTTP messages cannot be found", async () => {
     const error = new Error("error");
-    vi.mocked(getHttpMessagesBySsoTraceId).mockResolvedValue(error);
+    vi.mocked(getHttpMessagesBySsoTrace).mockResolvedValue(error);
 
     expect(await deleteSsoFlow("sso-trace-1")).toBe(error);
     expect(deleteSamlLogsBySsoTraceId).not.toHaveBeenCalled();

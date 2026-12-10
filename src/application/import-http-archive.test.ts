@@ -52,11 +52,12 @@ beforeEach(() => {
 describe("importHttpArchive", () => {
   it("returns SSO flow IDs on success", async () => {
     const httpMessage = {
+      httpTransactionId: "tx-1",
       type: "Request",
       url: "https://idp.example.org/sso",
       method: "GET",
     } as unknown as HttpMessage;
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [httpMessage] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [httpMessage] });
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
       type: "OutgoingSamlAuthnRequest",
       correlationKey: "correlation-key-1",
@@ -68,7 +69,11 @@ describe("importHttpArchive", () => {
 
     expect(result).toEqual(["sso-trace-imported"]);
     const importedEvent = vi.mocked(saveTracingLifecycleEvent).mock.calls[0]![0];
-    const importedHttpMessage = { ...httpMessage, tracingSessionId: importedEvent.id };
+    const importedHttpMessage = {
+      ...httpMessage,
+      tracingSessionId: importedEvent.id,
+      httpTransactionId: expect.any(String),
+    };
     expect(saveHttpMessage).toHaveBeenCalledWith(importedHttpMessage);
     expect(recordSamlLog).toHaveBeenCalledWith(
       importedEvent.id,
@@ -80,6 +85,7 @@ describe("importHttpArchive", () => {
 
   it("assigns the imported tracing session and drops the observed tab and request ID", async () => {
     const httpMessage = {
+      httpTransactionId: "tx-1",
       tracingSessionId: "tracing-session-exported",
       tabId: 7,
       fetchRequestId: "req-7",
@@ -87,7 +93,7 @@ describe("importHttpArchive", () => {
       url: "https://idp.example.org/sso",
       method: "GET",
     } as unknown as HttpMessage;
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [httpMessage] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [httpMessage] });
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
       type: "OutgoingSamlAuthnRequest",
       correlationKey: "correlation-key-1",
@@ -99,6 +105,7 @@ describe("importHttpArchive", () => {
 
     const importedEvent = vi.mocked(saveTracingLifecycleEvent).mock.calls[0]![0];
     expect(saveHttpMessage).toHaveBeenCalledExactlyOnceWith({
+      httpTransactionId: expect.any(String),
       tracingSessionId: importedEvent.id,
       type: "Request",
       url: "https://idp.example.org/sso",
@@ -106,22 +113,23 @@ describe("importHttpArchive", () => {
     });
   });
 
-  it("saves the paired request of a response", async () => {
-    const pairedRequest = {
+  it("saves both sides of a pair when only the response has a signal", async () => {
+    const request = {
       id: "msg-1",
+      httpTransactionId: "tx-1",
       type: "Request",
       url: "https://sp.example.com/resource",
     } as unknown as HttpMessage;
-    const httpMessage = {
+    const response = {
       id: "msg-2",
+      httpTransactionId: "tx-1",
       type: "Response",
-      pairedHttpRequestId: "msg-1",
       url: "https://sp.example.com/acs",
       headers: [],
     } as unknown as HttpMessage;
     vi.mocked(parseHttpArchiveJson).mockReturnValue({
-      version: 1,
-      httpMessages: [pairedRequest, httpMessage],
+      version: 2,
+      httpMessages: [request, response],
     });
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue(undefined);
     vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue({
@@ -134,31 +142,56 @@ describe("importHttpArchive", () => {
     await importHttpArchive("http-archive-json");
 
     const importedEvent = vi.mocked(saveTracingLifecycleEvent).mock.calls[0]![0];
-    const importedPairedRequest = { ...pairedRequest, tracingSessionId: importedEvent.id };
-    const importedHttpMessage = { ...httpMessage, tracingSessionId: importedEvent.id };
-    expect(detectSamlSignalFromHttpResponse).toHaveBeenCalledWith(
-      importedHttpMessage,
-      importedPairedRequest,
-    );
     expect(saveHttpMessage).toHaveBeenCalledTimes(2);
-    expect(saveHttpMessage).toHaveBeenNthCalledWith(1, importedPairedRequest);
-    expect(saveHttpMessage).toHaveBeenNthCalledWith(2, importedHttpMessage);
+    const [savedRequest] = vi.mocked(saveHttpMessage).mock.calls[0]!;
+    const [savedResponse] = vi.mocked(saveHttpMessage).mock.calls[1]!;
+    expect(savedRequest).toMatchObject({ id: "msg-1", tracingSessionId: importedEvent.id });
+    expect(savedResponse).toMatchObject({ id: "msg-2", tracingSessionId: importedEvent.id });
+    expect(detectSamlSignalFromHttpResponse).toHaveBeenCalledWith(savedResponse, savedRequest);
     expect(recordSamlLog).toHaveBeenCalledExactlyOnceWith(
       importedEvent.id,
       { type: "AuthenticatedResourceResponse", correlationKey: "correlation-key-1" },
-      importedHttpMessage,
-      importedPairedRequest,
+      savedResponse,
+      savedRequest,
     );
   });
 
+  it("reissues the transaction ID per pair, shared by both sides", async () => {
+    const httpMessages = [
+      { id: "msg-1", httpTransactionId: "tx-1", type: "Request" },
+      { id: "msg-2", httpTransactionId: "tx-1", type: "Response", headers: [] },
+      { id: "msg-3", httpTransactionId: "tx-2", type: "Request" },
+      { id: "msg-4", httpTransactionId: "tx-2", type: "Response", headers: [] },
+    ] as unknown as HttpMessage[];
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages });
+    vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue(undefined);
+    vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue({
+      type: "AuthenticatedResourceResponse",
+      correlationKey: "correlation-key-1",
+    });
+    vi.mocked(saveHttpMessage).mockResolvedValue(undefined);
+    vi.mocked(recordSamlLog).mockResolvedValue(importedSsoTrace);
+
+    await importHttpArchive("http-archive-json");
+
+    const saved = vi.mocked(saveHttpMessage).mock.calls.map(([m]) => m);
+    expect(saved.map((m) => m.id)).toEqual(["msg-1", "msg-2", "msg-3", "msg-4"]);
+    const [first, firstResponse, second, secondResponse] = saved;
+    expect(first!.httpTransactionId).toBe(firstResponse!.httpTransactionId);
+    expect(second!.httpTransactionId).toBe(secondResponse!.httpTransactionId);
+    expect(first!.httpTransactionId).not.toBe(second!.httpTransactionId);
+    expect(["tx-1", "tx-2"]).not.toContain(first!.httpTransactionId);
+    expect(["tx-1", "tx-2"]).not.toContain(second!.httpTransactionId);
+  });
+
   it("skips a response whose paired request is missing from the archive", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error");
     const httpMessage = {
       id: "msg-2",
+      httpTransactionId: "tx-1",
       type: "Response",
-      pairedHttpRequestId: "msg-1",
     } as unknown as HttpMessage;
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [httpMessage] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [httpMessage] });
 
     const result = await importHttpArchive("http-archive-json");
 
@@ -170,11 +203,12 @@ describe("importHttpArchive", () => {
 
   it("records the logs under the imported tracing session", async () => {
     const httpMessage = {
+      httpTransactionId: "tx-1",
       type: "Request",
       url: "https://idp.example.org/sso",
       method: "GET",
     } as unknown as HttpMessage;
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [httpMessage] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [httpMessage] });
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
       type: "OutgoingSamlAuthnRequest",
       correlationKey: "correlation-key-1",
@@ -190,11 +224,12 @@ describe("importHttpArchive", () => {
 
   it("aborts when a log cannot be recorded", async () => {
     const httpMessage = {
+      httpTransactionId: "tx-1",
       type: "Request",
       url: "https://idp.example.org/sso",
       method: "GET",
     } as unknown as HttpMessage;
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [httpMessage] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [httpMessage] });
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
       type: "OutgoingSamlAuthnRequest",
       correlationKey: "correlation-key-1",
@@ -207,7 +242,7 @@ describe("importHttpArchive", () => {
   });
 
   it("records the import as an event", async () => {
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [] });
 
     await importHttpArchive("http-archive-json");
 
@@ -228,7 +263,7 @@ describe("importHttpArchive", () => {
 
   it("returns Error when the import event cannot be saved", async () => {
     const error = new Error("error");
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [] });
     vi.mocked(saveTracingLifecycleEvent).mockResolvedValue(error);
 
     expect(await importHttpArchive("http-archive-json")).toBe(error);
@@ -237,7 +272,7 @@ describe("importHttpArchive", () => {
 
   it("returns empty array when no SAML steps are detected", async () => {
     const httpMessage = { type: "Request" } as unknown as HttpMessage;
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages: [httpMessage] });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages: [httpMessage] });
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue(undefined);
 
     const result = await importHttpArchive("http-archive-json");
@@ -250,7 +285,7 @@ describe("importHttpArchive", () => {
       { type: "Request", url: "https://idp.example.org/sso" },
       { type: "Request", url: "https://idp.example.org/sso" },
     ] as unknown as HttpMessage[];
-    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 1, httpMessages });
+    vi.mocked(parseHttpArchiveJson).mockReturnValue({ version: 2, httpMessages });
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
       type: "OutgoingSamlAuthnRequest",
       correlationKey: "correlation-key-1",
