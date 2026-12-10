@@ -36,7 +36,10 @@ vi.mock("@/service-worker/debugging-controller.ts", () => ({
 //
 
 type DebuggingTerminatedHandler = (tabId: number) => Promise<void>;
-type TabTracingTerminatedHandler = (tabId: number) => Promise<void>;
+type TabTracingTerminatedHandler = (
+  tabId: number,
+  openerTabId: number | undefined,
+) => Promise<void>;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -141,6 +144,17 @@ describe("stopTabTracing", () => {
 });
 
 describe("registerTabTracingTerminatedHandler", () => {
+  it("passes the opener tab to the handler when a child tab ends", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 2, openerTabId: 1 }]);
+    const onTabTracingTerminated = vi.fn();
+    const handler = registerAndGetHandler(onTabTracingTerminated);
+
+    await handler(2);
+
+    expect(savedEventTypes()).toEqual(["TabTracingStopped"]);
+    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(2, 1);
+  });
+
   it("stops tab tracing and reports it when Chrome detaches the debugger", async () => {
     const onTabTracingTerminated = vi.fn();
     const handler = registerAndGetHandler(onTabTracingTerminated);
@@ -150,7 +164,7 @@ describe("registerTabTracingTerminatedHandler", () => {
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ type: "TabTracingStopped", tabId: 1 }),
     );
-    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
+    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1, undefined);
     expect(startDebugging).not.toHaveBeenCalled();
   });
 
@@ -175,7 +189,7 @@ describe("registerTabTracingTerminatedHandler", () => {
 
     expect(startDebugging).not.toHaveBeenCalled();
     expect(savedEventTypes()).toEqual(["TabTracingStopped"]);
-    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
+    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1, undefined);
     expect(console.warn).toHaveBeenCalled();
   });
 
@@ -186,7 +200,7 @@ describe("registerTabTracingTerminatedHandler", () => {
 
     await handler(1);
 
-    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
+    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1, undefined);
     expect(console.warn).toHaveBeenCalled();
   });
 });
