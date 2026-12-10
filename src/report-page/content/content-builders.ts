@@ -488,6 +488,16 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
         { name: "NameID", value: unwrap(nameId?.$$content) ?? "", description: "User identifier" },
         { name: "NameID Format", value: unwrap(nameId?.$format) ?? "", description: "Format" },
         {
+          name: "NameID NameQualifier",
+          value: unwrap(nameId?.$nameQualifier) ?? "",
+          description: "IdP that qualifies the identifier",
+        },
+        {
+          name: "NameID SPNameQualifier",
+          value: unwrap(nameId?.$spNameQualifier) ?? "",
+          description: "SP or affiliation that qualifies the identifier",
+        },
+        {
           name: "SubjectConfirmation Method",
           value: unwrap(subjectConfirmation?.$method) ?? "",
           description: "Confirmation method",
@@ -506,6 +516,11 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
           name: "SubjectConfirmationData Recipient",
           value: unwrap(subjectConfirmationData?.$recipient) ?? "",
           description: "Intended recipient",
+        },
+        {
+          name: "SubjectConfirmationData Address",
+          value: unwrap(subjectConfirmationData?.$address) ?? "",
+          description: "Client address allowed to present the assertion",
         },
       ].filter((f) => f.value !== ""),
     },
@@ -606,10 +621,11 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
             if (!attrName || !attrValues) return [];
             // Extract short name from URI (e.g., ".../claims/tenantid" -> "tenantid")
             const shortName = attrName.split("/").pop() ?? attrName;
+            const friendlyName = unwrap(attr?.$friendlyName) ?? "";
             return attrValues.map((v) => ({
               name: shortName,
               value: unwrap(v?.$$content) ?? "",
-              description: "",
+              description: friendlyName,
             }));
           })
           .filter((f) => f.value !== "") ?? [],
@@ -637,6 +653,16 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
           value: unwrap(unwrap(authnContext?.authnContextClassRef)?.$$content) ?? "",
           description: "Authentication context class",
         },
+        {
+          name: "AuthnContextDeclRef",
+          value: unwrap(unwrap(authnContext?.authnContextDeclRef)?.$$content) ?? "",
+          description: "Authentication context declaration",
+        },
+        ...(unwrap(authnContext?.authenticatingAuthorities)?.map((a) => ({
+          name: "AuthenticatingAuthority",
+          value: unwrap(a.$$content) ?? "",
+          description: "Other authority involved in the authentication",
+        })) ?? []),
       ].filter((f) => f.value !== ""),
     },
   ].filter((s) => 0 < s.fields.length);

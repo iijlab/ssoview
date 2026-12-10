@@ -153,6 +153,47 @@ const sampleResponseXml = `
 </samlp:Response>
 `.trim();
 
+const qualifiedResponseXml = `
+<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+                xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+                ID="_resp789"
+                Version="2.0"
+                IssueInstant="2026-01-01T00:00:05Z">
+  <saml:Issuer>https://idp.example.org</saml:Issuer>
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+  </samlp:Status>
+  <saml:Assertion ID="_assert789" Version="2.0" IssueInstant="2026-01-01T00:00:05Z">
+    <saml:Issuer>https://idp.example.org</saml:Issuer>
+    <saml:Subject>
+      <saml:NameID Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"
+                   NameQualifier="https://idp.example.org"
+                   SPNameQualifier="https://sp.example.com">c3ludGhldGljLXBlcnNpc3RlbnQtaWQ=</saml:NameID>
+      <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
+        <saml:SubjectConfirmationData Recipient="https://sp.example.com/acs"
+                                      NotOnOrAfter="2026-01-01T00:05:05Z"
+                                      Address="192.0.2.10"/>
+      </saml:SubjectConfirmation>
+    </saml:Subject>
+    <saml:AuthnStatement AuthnInstant="2026-01-01T00:00:00Z">
+      <saml:AuthnContext>
+        <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>
+        <saml:AuthnContextDeclRef>https://idp.example.org/authn-decl</saml:AuthnContextDeclRef>
+        <saml:AuthenticatingAuthority>https://upstream1.example.net</saml:AuthenticatingAuthority>
+        <saml:AuthenticatingAuthority>https://upstream2.example.net</saml:AuthenticatingAuthority>
+      </saml:AuthnContext>
+    </saml:AuthnStatement>
+    <saml:AttributeStatement>
+      <saml:Attribute Name="urn:oid:0.9.2342.19200300.100.1.3"
+                      NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri"
+                      FriendlyName="mail">
+        <saml:AttributeValue>user@example.com</saml:AttributeValue>
+      </saml:Attribute>
+    </saml:AttributeStatement>
+  </saml:Assertion>
+</samlp:Response>
+`.trim();
+
 //
 // Tests
 //
@@ -628,6 +669,34 @@ describe("buildResponseDetails", () => {
     expect(findField(section, "givenname")).toBe("Foo");
     expect(findField(section, "surname")).toBe("Bar");
   });
+
+  it("shows the NameID qualifiers and the SubjectConfirmationData Address", () => {
+    const result = buildResponseDetails(qualifiedResponseXml);
+    const section = findSection(result?.sections, "Subject");
+
+    expect(findField(section, "NameID NameQualifier")).toBe("https://idp.example.org");
+    expect(findField(section, "NameID SPNameQualifier")).toBe("https://sp.example.com");
+    expect(findField(section, "SubjectConfirmationData Address")).toBe("192.0.2.10");
+  });
+
+  it("shows AuthnContextDeclRef and every AuthenticatingAuthority in AuthnStatement section", () => {
+    const result = buildResponseDetails(qualifiedResponseXml);
+    const section = findSection(result?.sections, "AuthnStatement");
+
+    expect(findField(section, "AuthnContextDeclRef")).toBe("https://idp.example.org/authn-decl");
+    expect(
+      section?.fields.filter((f) => f.name === "AuthenticatingAuthority").map((f) => f.value),
+    ).toEqual(["https://upstream1.example.net", "https://upstream2.example.net"]);
+  });
+
+  it("shows the FriendlyName of an attribute in the description column", () => {
+    const result = buildResponseDetails(qualifiedResponseXml);
+    const section = findSection(result?.sections, "AttributeStatement");
+    const field = section?.fields.find((f) => f.name === "urn:oid:0.9.2342.19200300.100.1.3");
+
+    expect(field?.value).toBe("user@example.com");
+    expect(field?.description).toBe("mail");
+  });
 });
 
 describe("buildHttpMessageDetails", () => {
@@ -709,7 +778,7 @@ describe("buildHttpMessageDetails", () => {
 // Test helpers
 //
 
-type Section = { title: string; fields: { name: string; value: string }[] };
+type Section = { title: string; fields: { name: string; value: string; description: string }[] };
 
 function findSection(sections: Section[] | undefined, title: string): Section | undefined {
   return sections?.find((s) => s.title === title);

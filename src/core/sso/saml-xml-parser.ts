@@ -167,6 +167,8 @@ function toSamlpAuthnRequest(elem: Record<string, unknown>): SamlpAuthnRequest {
 // </complexType>
 export type SamlNameId = {
   $$content: string | Error;
+  $nameQualifier?: string | Error;
+  $spNameQualifier?: string | Error;
   $format?: XsAnyUri | Error;
 };
 
@@ -174,10 +176,12 @@ function toSamlNameId(elem: Record<string, unknown>): SamlNameId {
   const content = getStringContent(elem);
   const $$content = content === undefined ? new Error("Content not found") : content;
 
-  warnUnhandledKeys("NameID", elem, ["#text", "@_Format"]);
+  warnUnhandledKeys("NameID", elem, ["#text", "@_NameQualifier", "@_SPNameQualifier", "@_Format"]);
 
   return {
     $$content,
+    $nameQualifier: getStringAttr(elem, "@_NameQualifier"),
+    $spNameQualifier: getStringAttr(elem, "@_SPNameQualifier"),
     $format: getStringAttr(elem, "@_Format"),
   };
 }
@@ -226,6 +230,7 @@ export function parseSamlpResponseXml(samlpResponseXml: string): SamlpResponse |
         "Audience",
         "Attribute",
         "AttributeValue",
+        "AuthenticatingAuthority",
         "Transform",
       ].includes(name),
   });
@@ -590,6 +595,7 @@ type SamlSubjectConfirmationData = {
   $notOnOrAfter?: XsDateTime | Error;
   $recipient?: XsAnyUri | Error;
   $inResponseTo?: XsNcName | Error;
+  $address?: string | Error;
 };
 
 function toSamlSubjectConfirmationData(elem: Record<string, unknown>): SamlSubjectConfirmationData {
@@ -597,12 +603,14 @@ function toSamlSubjectConfirmationData(elem: Record<string, unknown>): SamlSubje
     "@_NotOnOrAfter",
     "@_Recipient",
     "@_InResponseTo",
+    "@_Address",
   ]);
 
   return {
     $notOnOrAfter: getStringAttr(elem, "@_NotOnOrAfter"),
     $recipient: getStringAttr(elem, "@_Recipient"),
     $inResponseTo: getStringAttr(elem, "@_InResponseTo"),
+    $address: getStringAttr(elem, "@_Address"),
   };
 }
 
@@ -760,33 +768,51 @@ function toSamlAuthnStatement(elem: Record<string, unknown>): SamlAuthnStatement
 // </complexType>
 
 type SamlAuthnContext = {
-  authnContextClassRef?: SamlAuthnContextClassRef | Error;
+  authnContextClassRef?: SamlAnyUriElement | Error;
+  authnContextDeclRef?: SamlAnyUriElement | Error;
+  authenticatingAuthorities?: SamlAnyUriElement[] | Error;
 };
 
 function toSamlAuthnContext(elem: Record<string, unknown>): SamlAuthnContext {
   const authnContextClassRefElem = getChildElement(elem, "AuthnContextClassRef");
   const authnContextClassRef =
-    authnContextClassRefElem && toSamlAuthnContextClassRef(authnContextClassRefElem);
+    authnContextClassRefElem &&
+    toSamlAnyUriElement("AuthnContextClassRef", authnContextClassRefElem);
 
-  warnUnhandledKeys("AuthnContext", elem, ["AuthnContextClassRef"]);
+  const authnContextDeclRefElem = getChildElement(elem, "AuthnContextDeclRef");
+  const authnContextDeclRef =
+    authnContextDeclRefElem && toSamlAnyUriElement("AuthnContextDeclRef", authnContextDeclRefElem);
+
+  const authenticatingAuthorities = getChildElements(elem, "AuthenticatingAuthority")?.map((e) =>
+    toSamlAnyUriElement("AuthenticatingAuthority", e),
+  );
+
+  warnUnhandledKeys("AuthnContext", elem, [
+    "AuthnContextClassRef",
+    "AuthnContextDeclRef",
+    "AuthenticatingAuthority",
+  ]);
 
   return {
     authnContextClassRef,
+    authnContextDeclRef,
+    authenticatingAuthorities,
   };
 }
 
 // <element name="AuthnContextClassRef" type="anyURI"/>
+// <element name="AuthnContextDeclRef" type="anyURI"/>
+// <element name="AuthenticatingAuthority" type="anyURI"/>
 
-type SamlAuthnContextClassRef = {
+type SamlAnyUriElement = {
   $$content: XsAnyUri | Error;
 };
 
-function toSamlAuthnContextClassRef(elem: Record<string, unknown>): SamlAuthnContextClassRef {
+function toSamlAnyUriElement(context: string, elem: Record<string, unknown>): SamlAnyUriElement {
   const content = getStringContent(elem);
-  const $$content =
-    content === undefined ? new Error("AuthnContextClassRef element is empty") : content;
+  const $$content = content === undefined ? new Error(`${context} element is empty`) : content;
 
-  warnUnhandledKeys("AuthnContextClassRef", elem, ["#text"]);
+  warnUnhandledKeys(context, elem, ["#text"]);
 
   return {
     $$content,
