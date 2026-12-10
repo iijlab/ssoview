@@ -50,6 +50,7 @@ export async function importHttpArchive(
   // missed first resource request.
 
   const ssoFlowIds = new Set<string>();
+  const savedHttpTransactionIds = new Set<string>();
 
   for (const httpMessage of httpMessages) {
     const pairedHttpRequest =
@@ -63,16 +64,16 @@ export async function importHttpArchive(
       continue;
     }
 
-    if (pairedHttpRequest !== undefined) {
-      const saveError = await saveHttpMessage(pairedHttpRequest);
-      if (saveError) {
-        return saveError;
+    if (!savedHttpTransactionIds.has(httpMessage.httpTransactionId)) {
+      for (const transactionHttpMessage of httpMessages.filter(
+        (m) => m.httpTransactionId === httpMessage.httpTransactionId,
+      )) {
+        const saveError = await saveHttpMessage(transactionHttpMessage);
+        if (saveError) {
+          return saveError;
+        }
       }
-    }
-
-    const saveError = await saveHttpMessage(httpMessage);
-    if (saveError) {
-      return saveError;
+      savedHttpTransactionIds.add(httpMessage.httpTransactionId);
     }
 
     const ssoTrace = await recordSamlLog(
