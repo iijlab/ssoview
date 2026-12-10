@@ -29,7 +29,6 @@ const detach = vi.fn();
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   detachListeners.length = 0;
   sendCommand.mockReset();
@@ -64,24 +63,25 @@ function fireDebuggerDetach(source: chrome.debugger.Debuggee, reason: string): v
 //
 
 describe("registerDebuggingTerminatedHandler", () => {
-  it("saves a DebuggingStopped event with the reason and calls the handler", async () => {
-    const onDebuggingTerminated = vi.fn();
-    registerDebuggingTerminatedHandler(onDebuggingTerminated);
+  it.each(["canceled_by_user", "target_closed"])(
+    "saves a DebuggingStopped event with the reason %s and calls the handler",
+    async (reason) => {
+      const onDebuggingTerminated = vi.fn();
+      registerDebuggingTerminatedHandler(onDebuggingTerminated);
 
-    fireDebuggerDetach({ tabId: 1 }, "canceled_by_user");
+      fireDebuggerDetach({ tabId: 1 }, reason);
 
-    await vi.waitFor(() =>
-      expect(onDebuggingTerminated).toHaveBeenCalledExactlyOnceWith(1, "canceled_by_user"),
-    );
-    expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        type: "DebuggingStopped",
-        tabId: 1,
-        detachedBy: "chrome",
-        detachReason: "canceled_by_user",
-      }),
-    );
-  });
+      await vi.waitFor(() => expect(onDebuggingTerminated).toHaveBeenCalledExactlyOnceWith(1));
+      expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          type: "DebuggingStopped",
+          tabId: 1,
+          detachedBy: "chrome",
+          detachReason: reason,
+        }),
+      );
+    },
+  );
 
   it("calls the handler even when the event cannot be saved", async () => {
     vi.mocked(saveTracingLifecycleEvent).mockResolvedValue(new Error("error"));
@@ -90,9 +90,7 @@ describe("registerDebuggingTerminatedHandler", () => {
 
     fireDebuggerDetach({ tabId: 1 }, "target_closed");
 
-    await vi.waitFor(() =>
-      expect(onDebuggingTerminated).toHaveBeenCalledExactlyOnceWith(1, "target_closed"),
-    );
+    await vi.waitFor(() => expect(onDebuggingTerminated).toHaveBeenCalledExactlyOnceWith(1));
     expect(console.warn).toHaveBeenCalled();
   });
 
@@ -120,7 +118,7 @@ describe("startDebugging", () => {
       expect.anything(),
     );
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ type: "DebuggingStarted", tabId: 1, isRetry: false }),
+      expect.objectContaining({ type: "DebuggingStarted", tabId: 1 }),
     );
   });
 
@@ -156,6 +154,10 @@ describe("startDebugging", () => {
 });
 
 describe("stopDebugging", () => {
+  beforeEach(() => {
+    getTargets.mockResolvedValue([{ tabId: 1, attached: true }]);
+  });
+
   it("saves a DebuggingStopped event by self after detaching", async () => {
     const result = await stopDebugging(1);
 
@@ -175,6 +177,28 @@ describe("stopDebugging", () => {
     const result = await stopDebugging(1);
 
     expect(result).toBeInstanceOf(Error);
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when Chrome has already detached the debugger", async () => {
+    getTargets.mockResolvedValue([]);
+
+    const result = await stopDebugging(1);
+
+    expect(result).toBeUndefined();
+    expect(detach).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+  });
+
+  it("returns an error when the debugger targets cannot be read", async () => {
+    const error = new Error("error");
+    getTargets.mockRejectedValue(error);
+
+    const result = await stopDebugging(1);
+
+    expect(result).toBeInstanceOf(Error);
+    expect((result as Error).cause).toBe(error);
+    expect(detach).not.toHaveBeenCalled();
     expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
   });
 

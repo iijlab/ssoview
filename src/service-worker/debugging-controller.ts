@@ -11,13 +11,8 @@ import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-reposito
 import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import { isAttached } from "@/shared/chrome-debugger.ts";
 
-// chrome.debugger.DetachReason is an enum, which is not compatible with the callback parameter
-// type of chrome.debugger.onDetach.addListener. So we define our own type alias with the same
-// values.
-type DebuggerDetachReason = "canceled_by_user" | "target_closed";
-
 export function registerDebuggingTerminatedHandler(
-  onDebuggingTerminated: (tabId: number, reason: DebuggerDetachReason) => Promise<void>,
+  onDebuggingTerminated: (tabId: number) => Promise<void>,
 ): void {
   // Event fired when debugger is detached by Chrome.
   // Not fired when chrome.debugger.detach() is called.
@@ -35,14 +30,14 @@ export function registerDebuggingTerminatedHandler(
         console.warn("Failed to save the debugging stopped event:", { error: saveError });
       }
 
-      await onDebuggingTerminated(tabId, reason);
+      await onDebuggingTerminated(tabId);
     }).catch((err) => {
       console.error("Unexpected error in debugger.onDetach event:", { error: err });
     });
   });
 }
 
-export async function startDebugging(tabId: number, isRetry = false): Promise<void | Error> {
+export async function startDebugging(tabId: number): Promise<void | Error> {
   const attached = await isAttached(tabId);
   if (attached instanceof Error) {
     return attached;
@@ -64,7 +59,7 @@ export async function startDebugging(tabId: number, isRetry = false): Promise<vo
     return enableFetchError;
   }
 
-  const saveError = await saveTracingLifecycleEvent(newDebuggingStartedEvent(tabId, isRetry));
+  const saveError = await saveTracingLifecycleEvent(newDebuggingStartedEvent(tabId));
   if (saveError) {
     const detachError = await detachFromTab(tabId);
     if (detachError) {
@@ -75,6 +70,13 @@ export async function startDebugging(tabId: number, isRetry = false): Promise<vo
 }
 
 export async function stopDebugging(tabId: number): Promise<void | Error> {
+  const attached = await isAttached(tabId);
+  if (attached instanceof Error) {
+    return attached;
+  } else if (!attached) {
+    return;
+  }
+
   const detachError = await detachFromTab(tabId);
   if (detachError) {
     return new Error("Failed to detach from tab", { cause: detachError });

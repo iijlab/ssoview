@@ -14,6 +14,8 @@ type MessageListener = (
 
 type DebuggerListener = (source: chrome.debugger.Debuggee, method: string, params?: object) => void;
 
+type DetachListener = (source: chrome.debugger.Debuggee, reason: string) => void;
+
 type SidePanelClosedListener = (info: chrome.sidePanel.PanelClosedInfo) => void;
 
 function toJsonValue(value: unknown): unknown {
@@ -27,6 +29,7 @@ export function installFakeChrome() {
   const fetchEnabledTabs = new Set<number>();
   const messageListeners: MessageListener[] = [];
   const debuggerListeners: DebuggerListener[] = [];
+  const detachListeners: DetachListener[] = [];
   const sidePanelClosedListeners: SidePanelClosedListener[] = [];
   const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
 
@@ -102,7 +105,9 @@ export function installFakeChrome() {
       onEvent: {
         addListener: (listener: DebuggerListener) => debuggerListeners.push(listener),
       },
-      onDetach: { addListener: vi.fn() },
+      onDetach: {
+        addListener: (listener: DetachListener) => detachListeners.push(listener),
+      },
       sendCommand: vi.fn(
         async ({ tabId }: { tabId: number }, method: string, params?: { requestId?: string }) => {
           if (!attachedTabs.has(tabId)) {
@@ -148,6 +153,17 @@ export function installFakeChrome() {
 
   vi.stubGlobal("chrome", fakeChrome);
 
+  // Chrome detaches the debugger and fires onDetach when the debugging ends from outside SSOView.
+  const detachFromOutside = (tabId: number, reason: string) => {
+    if (!attachedTabs.delete(tabId)) {
+      return;
+    }
+    fetchEnabledTabs.delete(tabId);
+    for (const listener of detachListeners) {
+      listener({ tabId }, reason);
+    }
+  };
+
   // The fake delivers onClosed but still routes messages to the panel after it closes.
   function closeSidePanel(tabId: number) {
     for (const listener of sidePanelClosedListeners) {
@@ -166,6 +182,12 @@ export function installFakeChrome() {
       for (const listener of debuggerListeners) {
         listener({ tabId }, "Fetch.requestPaused", structuredClone(event));
       }
+    },
+    // Chrome detaches the debugger with target_closed although the tab still exists. In Chrome,
+    // navigating the tab to a chrome:// page, or a frame of another extension starting to load,
+    // does this.
+    detachWithTabOpen(tabId: number) {
+      detachFromOutside(tabId, "target_closed");
     },
   };
 }

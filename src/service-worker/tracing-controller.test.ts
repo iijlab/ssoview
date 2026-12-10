@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-repository.ts";
 import {
   getOngoingTracingSessionId,
+  getRecordedTabTracings,
   getTracedTabIds,
   isTracing,
 } from "@/core/tracing/tracing-state-query.ts";
@@ -27,6 +28,7 @@ vi.mock("@/core/tracing/tracing-event-repository.ts", () => ({
 
 vi.mock("@/core/tracing/tracing-state-query.ts", () => ({
   getOngoingTracingSessionId: vi.fn(),
+  getRecordedTabTracings: vi.fn(),
   getTracedTabIds: vi.fn(),
   isTracing: vi.fn(),
 }));
@@ -146,6 +148,10 @@ describe("startTracing", () => {
 });
 
 describe("stopTracing", () => {
+  beforeEach(() => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1 }]);
+  });
+
   it("saves a TracingStopped event after stopping tab tracing", async () => {
     const result = await stopTracing(1);
 
@@ -157,6 +163,27 @@ describe("stopTracing", () => {
     expect(vi.mocked(stopTabTracing).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(saveTracingLifecycleEvent).mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it("returns an error and stops nothing when the tab is not traced", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 2 }]);
+
+    const result = await stopTracing(1);
+
+    expect(result).toBeInstanceOf(Error);
+    expect(stopTabTracing).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+  });
+
+  it("returns the error and stops nothing when the traced tabs cannot be read", async () => {
+    const error = new Error("error");
+    vi.mocked(getRecordedTabTracings).mockResolvedValue(error);
+
+    const result = await stopTracing(1);
+
+    expect(result).toBe(error);
+    expect(stopTabTracing).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
   });
 
   it("saves nothing when tab tracing cannot be stopped", async () => {

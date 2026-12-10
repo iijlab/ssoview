@@ -15,8 +15,8 @@ import {
 import { findAllTracingLifecycleEvents } from "@/core/tracing/tracing-event-repository.ts";
 import {
   getOngoingTracingSessionId,
+  getRecordedTabTracings,
   getTracedTabIds,
-  isTracedTab,
   isTracing,
 } from "./tracing-state-query.ts";
 
@@ -50,7 +50,7 @@ describe("isTracing", () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
       newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
 
@@ -61,7 +61,7 @@ describe("isTracing", () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
       newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
       newTracingStoppedEvent(),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
@@ -76,7 +76,7 @@ describe("isTracing", () => {
       newTracingStoppedEvent(),
       newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
 
@@ -86,7 +86,7 @@ describe("isTracing", () => {
   it("returns false when no tracing has started", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
 
@@ -111,7 +111,7 @@ describe("isTracing", () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
       newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
     ]);
     getTargets.mockRejectedValue(new Error("error"));
 
@@ -162,13 +162,60 @@ describe("getOngoingTracingSessionId", () => {
   });
 });
 
+describe("getRecordedTabTracings", () => {
+  it("returns the tabs whose latest tab tracing event is a start, without the debugger", async () => {
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
+      newTabTracingStartedEvent(1),
+      newTabTracingStartedEvent(2),
+      newTabTracingStoppedEvent(2),
+      newTabTracingStoppedEvent(3),
+      newTabTracingStartedEvent(3),
+    ]);
+
+    expect(await getRecordedTabTracings()).toEqual([{ tabId: 1 }, { tabId: 3 }]);
+    expect(getTargets).not.toHaveBeenCalled();
+  });
+
+  it("ignores tabs left started in an earlier tracing session", async () => {
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
+      newTabTracingStartedEvent(1),
+      // The tab tracing stop of tab 1 was not saved.
+      newTracingStoppedEvent(),
+      newTracingStartedEvent(),
+      newTabTracingStartedEvent(2),
+    ]);
+
+    expect(await getRecordedTabTracings()).toEqual([{ tabId: 2 }]);
+  });
+
+  it("returns no tabs after the tracing has stopped", async () => {
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
+      newTabTracingStartedEvent(1),
+      newTracingStoppedEvent(),
+    ]);
+
+    expect(await getRecordedTabTracings()).toEqual([]);
+  });
+
+  it("returns the error when the events cannot be read", async () => {
+    const error = new Error("error");
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(error);
+
+    expect(await getRecordedTabTracings()).toBe(error);
+  });
+});
+
 describe("getTracedTabIds", () => {
   it("returns the tabs whose tracing has started and not stopped", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
       newTabTracingStartedEvent(2),
-      newDebuggingStartedEvent(2, false),
+      newDebuggingStartedEvent(2),
       newTabTracingStoppedEvent(1),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1, 2));
@@ -178,10 +225,11 @@ describe("getTracedTabIds", () => {
 
   it("returns the tab when its tracing started again after stopping", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
       newTabTracingStoppedEvent(1),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
 
@@ -194,10 +242,11 @@ describe("getTracedTabIds", () => {
 
   it("drops the tabs that are no longer attached", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
       newTabTracingStartedEvent(2),
-      newDebuggingStartedEvent(2, false),
+      newDebuggingStartedEvent(2),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
 
@@ -206,8 +255,9 @@ describe("getTracedTabIds", () => {
 
   it("drops the tab whose latest debugging event is a stop", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
       newDebuggingStoppedEvent(1),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
@@ -217,10 +267,11 @@ describe("getTracedTabIds", () => {
 
   it("returns the tab whose debugging started again after a stop", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
       newDebuggingStoppedEvent(1),
-      newDebuggingStartedEvent(1, true),
+      newDebuggingStartedEvent(1),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
 
@@ -236,8 +287,9 @@ describe("getTracedTabIds", () => {
 
   it("ignores the debugging events of other tabs", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(2, false),
+      newDebuggingStartedEvent(2),
     ]);
     getTargets.mockResolvedValue(attachedTargets(1));
 
@@ -253,40 +305,12 @@ describe("getTracedTabIds", () => {
 
   it("returns an error when the debugger targets cannot be retrieved", async () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
+      newDebuggingStartedEvent(1),
     ]);
     getTargets.mockRejectedValue(new Error("error"));
 
     expect(await getTracedTabIds()).toBeInstanceOf(Error);
-  });
-});
-
-describe("isTracedTab", () => {
-  it("returns true when the tab is traced", async () => {
-    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
-      newTabTracingStartedEvent(1),
-      newDebuggingStartedEvent(1, false),
-    ]);
-    getTargets.mockResolvedValue(attachedTargets(1));
-
-    expect(await isTracedTab(1)).toBe(true);
-  });
-
-  it("returns false when another tab is traced", async () => {
-    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
-      newTabTracingStartedEvent(2),
-      newDebuggingStartedEvent(2, false),
-    ]);
-    getTargets.mockResolvedValue(attachedTargets(2));
-
-    expect(await isTracedTab(1)).toBe(false);
-  });
-
-  it("returns the error when the traced tabs cannot be determined", async () => {
-    const error = new Error("error");
-    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(error);
-
-    expect(await isTracedTab(1)).toBe(error);
   });
 });

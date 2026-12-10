@@ -7,6 +7,7 @@ import { newTracingStartedEvent, newTracingStoppedEvent } from "@/core/tracing/t
 import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-repository.ts";
 import {
   getOngoingTracingSessionId,
+  getRecordedTabTracings,
   getTracedTabIds,
   isTracing,
 } from "@/core/tracing/tracing-state-query.ts";
@@ -78,6 +79,13 @@ async function closeStaleTracing(): Promise<void | Error> {
 }
 
 export async function stopTracing(tabId: number): Promise<void | Error> {
+  const recordedTabTracings = await getRecordedTabTracings();
+  if (recordedTabTracings instanceof Error) {
+    return recordedTabTracings;
+  } else if (!recordedTabTracings.some((t) => t.tabId === tabId)) {
+    return new Error("The tab is not being traced");
+  }
+
   const stopError = await stopTabTracing(tabId);
   if (stopError) {
     return stopError;

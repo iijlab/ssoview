@@ -8,7 +8,7 @@ import { registerStartTracingCommandHandler } from "@/application/start-tracing-
 import { registerStopTracingCommandHandler } from "@/application/stop-tracing-command.ts";
 import { publishTracingTerminatedEvent } from "@/application/tracing-terminated-event.ts";
 import { ingestHttpRequestForSaml, ingestHttpResponseForSaml } from "@/core/sso/saml-ingestor.ts";
-import { isTracedTab } from "@/core/tracing/tracing-state-query.ts";
+import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import { BadgeColor, hideBadge, showBadge } from "@/service-worker/action-icon.ts";
 import { registerDevCommands } from "@/service-worker/dev-commands.ts";
 import { registerHttpInterceptionHandlers } from "@/service-worker/http-message-interceptor.ts";
@@ -68,13 +68,13 @@ function init() {
   registerSidePanelOpenHandler();
   registerSidePanelCloseHandler((tabId) =>
     runTracingControl(async () => {
-      const tabTraced = await isTracedTab(tabId);
-      if (tabTraced instanceof Error) {
-        console.warn("Failed to get tab tracing state:", tabTraced);
-      } else if (tabTraced) {
+      const recordedTabTracings = await getRecordedTabTracings();
+      if (recordedTabTracings instanceof Error) {
+        console.warn("Failed to get tab tracing state:", recordedTabTracings);
+      } else if (recordedTabTracings.some((t) => t.tabId === tabId)) {
         const stopError = await handleStopTracingCommand(tabId);
         if (stopError) {
-          console.warn("Failed to stop monitoring:", stopError);
+          console.warn("Failed to stop tracing:", stopError);
         }
       }
     }),
