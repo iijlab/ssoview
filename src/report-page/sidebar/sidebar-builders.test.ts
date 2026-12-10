@@ -6,7 +6,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type HttpMessageRecord } from "@/report-page/common/types.ts";
-import { buildHttpMessageDataRecord } from "./sidebar-builders.ts";
+import {
+  buildHttpMessageDataRecord,
+  buildHttpMessageTops,
+  buildSamlOverlay,
+  type RecordedSamlLegs,
+} from "./sidebar-builders.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -203,5 +208,128 @@ describe("buildHttpMessageDataRecord", () => {
 
     expect(result.UnauthenticatedResourceRequest).toBeDefined();
     expect(console.warn).toHaveBeenCalled();
+  });
+});
+
+describe("buildHttpMessageTops", () => {
+  const params = { startY: 100, availableHeight: 800, arrowHeight: 72, authPhaseHeight: 160 };
+  const gap = (800 - 72 * 6 - 160) / 4;
+
+  it("lays out an SP Initiated exchange with the authentication phase before the Response", () => {
+    const tops = buildHttpMessageTops({
+      ...params,
+      slotTypes: [
+        "UnauthenticatedResourceRequest",
+        "IncomingSamlAuthnRequest",
+        "OutgoingSamlAuthnRequest",
+        "IncomingSamlResponse",
+        "OutgoingSamlResponse",
+        "AuthenticatedResourceResponse",
+      ],
+    });
+
+    expect(tops).toEqual([
+      100,
+      100 + (72 + gap),
+      100 + 2 * (72 + gap),
+      100 + 2 * (72 + gap) + 72 + 160,
+      100 + 3 * (72 + gap) + 72 + 160,
+      100 + 4 * (72 + gap) + 72 + 160,
+    ]);
+  });
+
+  it("packs an IdP Initiated exchange from the top with the same gap and no authentication phase", () => {
+    const tops = buildHttpMessageTops({
+      ...params,
+      slotTypes: ["IncomingSamlResponse", "OutgoingSamlResponse", "AuthenticatedResourceResponse"],
+    });
+
+    expect(tops).toEqual([100, 100 + (72 + gap), 100 + 2 * (72 + gap)]);
+  });
+});
+
+describe("buildSamlOverlay", () => {
+  const params = {
+    slotTypes: [
+      "UnauthenticatedResourceRequest",
+      "IncomingSamlAuthnRequest",
+      "OutgoingSamlAuthnRequest",
+      "IncomingSamlResponse",
+      "OutgoingSamlResponse",
+      "AuthenticatedResourceResponse",
+    ],
+    httpMessageTops: [100, 200, 300, 500, 600, 700],
+    httpMessageHeight: 64,
+    incomingType: "IncomingSamlAuthnRequest",
+    outgoingType: "OutgoingSamlAuthnRequest",
+    senderLane: "sp",
+    receiverLane: "idp",
+  } as const;
+  const incomingHttpMessage = makeResponse(`https://${SP_HOST}/login`, 302);
+  const outgoingHttpMessage = makeRequest(`https://${IDP_HOST}/SAML2/SSO/Redirect`);
+  const buildDataRecord = (httpMessageRecord: HttpMessageRecord, idpHost = IDP_HOST) =>
+    buildHttpMessageDataRecord(SP_HOST, idpHost, httpMessageRecord);
+
+  it.each<[string, HttpMessageRecord, RecordedSamlLegs]>([
+    [
+      "both",
+      {
+        IncomingSamlAuthnRequest: incomingHttpMessage,
+        OutgoingSamlAuthnRequest: outgoingHttpMessage,
+      },
+      "both",
+    ],
+    ["only the incoming", { IncomingSamlAuthnRequest: incomingHttpMessage }, "incoming"],
+    ["only the outgoing", { OutgoingSamlAuthnRequest: outgoingHttpMessage }, "outgoing"],
+  ])("spans both slots when %s HTTP message was recorded", (_, httpMessageRecord, recordedLegs) => {
+    const samlOverlay = buildSamlOverlay({
+      ...params,
+      httpMessageDataRecord: buildDataRecord(httpMessageRecord),
+    });
+
+    expect(samlOverlay).toEqual({
+      top: 200,
+      startY: 64,
+      endY: 164,
+      startLane: "sp",
+      endLane: "idp",
+      recordedLegs,
+    });
+  });
+
+  it("follows the lanes of the recorded HTTP messages when the SP and the IdP share the host", () => {
+    const sharedHost = SP_HOST;
+    const incoming = buildSamlOverlay({
+      ...params,
+      httpMessageDataRecord: buildDataRecord(
+        { IncomingSamlAuthnRequest: incomingHttpMessage },
+        sharedHost,
+      ),
+    });
+    const outgoing = buildSamlOverlay({
+      ...params,
+      httpMessageDataRecord: buildDataRecord(
+        { OutgoingSamlAuthnRequest: makeRequest(`https://${sharedHost}/SAML2/SSO/Redirect`) },
+        sharedHost,
+      ),
+    });
+
+    expect(incoming).toMatchObject({ startLane: "idp", recordedLegs: "incoming" });
+    expect(outgoing).toMatchObject({ endLane: "idp", recordedLegs: "outgoing" });
+  });
+
+  it("returns nothing when neither HTTP message was recorded", () => {
+    expect(buildSamlOverlay({ ...params, httpMessageDataRecord: {} })).toBeUndefined();
+  });
+
+  it("returns nothing when the slots have no place for the SAML message", () => {
+    const samlOverlay = buildSamlOverlay({
+      ...params,
+      slotTypes: ["IncomingSamlResponse", "OutgoingSamlResponse", "AuthenticatedResourceResponse"],
+      httpMessageTops: [100, 200, 300],
+      httpMessageDataRecord: buildDataRecord({ IncomingSamlAuthnRequest: incomingHttpMessage }),
+    });
+
+    expect(samlOverlay).toBeUndefined();
   });
 });

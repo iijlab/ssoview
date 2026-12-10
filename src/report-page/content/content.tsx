@@ -53,7 +53,7 @@ export function Content({
           <SamlDetails kind="response" rawXml={responseXml} />
         </section>
       )}
-      {buildHttpMessageSlots("sp", httpMessageRecord).map(
+      {buildHttpMessageSlots(ssoFlow.initiator, httpMessageRecord).map(
         ({ type, sequenceNumber, httpMessage }) =>
           httpMessage && (
             <section key={httpMessage.id} ref={setSectionRef(`http-${type}`)}>

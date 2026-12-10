@@ -20,7 +20,8 @@ export async function loadFlowData(ssoTraceId: string | null): Promise<FlowData 
     // In development mode, fall back to sample data
     if (import.meta.env.MODE === "development") {
       const { buildSampleFlowData } = await import("@/report-page/dev/sample-flow.ts");
-      return buildSampleFlowData();
+      const sample = new URLSearchParams(window.location.search).get("sample");
+      return buildSampleFlowData(sample);
     } else {
       return new Error("Invalid URL params");
     }

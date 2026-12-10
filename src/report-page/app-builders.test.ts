@@ -4,13 +4,14 @@
  */
 
 import { Base64 } from "js-base64";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type SamlLog } from "@/core/sso/saml-log.ts";
 import {
   buildHttpMessageRecord,
   getSamlAuthnRequestXml,
   getSamlResponseXml,
+  loadFlowData,
 } from "./app-builders.ts";
 
 //
@@ -181,5 +182,43 @@ describe("getSamlResponseXml", () => {
     expect(
       await getSamlResponseXml({ AuthenticatedResourceResponse: makeHttpMessage("msg-6") }),
     ).toBeUndefined();
+  });
+});
+
+describe("loadFlowData without an SSO trace ID", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  function openReportPage(search: string) {
+    vi.stubGlobal("window", { location: { search } });
+  }
+
+  it("builds the sample flow that the sample URL parameter selects in a development build", async () => {
+    vi.stubEnv("MODE", "development");
+    openReportPage("?sample=step2");
+
+    const flowData = await loadFlowData(null);
+
+    if (flowData instanceof Error) throw flowData;
+    expect(flowData.httpMessages).toHaveLength(2);
+  });
+
+  it("builds the whole sample flow without the sample URL parameter in a development build", async () => {
+    vi.stubEnv("MODE", "development");
+    openReportPage("");
+
+    const flowData = await loadFlowData(null);
+
+    if (flowData instanceof Error) throw flowData;
+    expect(flowData.httpMessages).toHaveLength(6);
+  });
+
+  it("returns an Error outside a development build", async () => {
+    vi.stubEnv("MODE", "production");
+    openReportPage("?sample=step2");
+
+    expect(await loadFlowData(null)).toBeInstanceOf(Error);
   });
 });

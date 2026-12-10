@@ -28,12 +28,16 @@ const samlSuccessResponseXml = samlSuccessResponseXmlRaw.trim();
 const samlFailureResponseXml = samlFailureResponseXmlRaw.trim();
 const samlUnknownResponseXml = samlUnknownResponseXmlRaw.trim();
 
+// An IdP Initiated Response answers no AuthnRequest, so it has no InResponseTo
+const samlIdpInitiatedResponseXml = samlSuccessResponseXml.replaceAll(
+  /\s+InResponseTo="[^"]*"/g,
+  "",
+);
+
 const sampleSsoTraceId = "sso-trace-sample";
 const sampleTracingSessionId = "tracing-session-sample";
 
-export async function buildSampleFlowData(): Promise<FlowData> {
-  const sample = new URLSearchParams(window.location.search).get("sample");
-
+export async function buildSampleFlowData(sample: string | null): Promise<FlowData> {
   const allHttpMessages = await buildSampleHttpMessages(sample);
   const { samlLogs: allSamlLogs, correlationKey } = await buildSampleSamlLogs(allHttpMessages);
 
@@ -64,7 +68,9 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
       ? samlFailureResponseXml
       : sample === "unknown"
         ? samlUnknownResponseXml
-        : samlSuccessResponseXml;
+        : sample === "idp-initiated"
+          ? samlIdpInitiatedResponseXml
+          : samlSuccessResponseXml;
   const encodedAuthnRequest = await deflateAndBase64Encode(sampleAuthnRequestXml);
   const encodedSamlResponse = base64Encode(samlResponseXml);
 
@@ -197,6 +203,16 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
   <body><p>Authentication failed</p></body>
 </html>`,
   } satisfies HttpMessage;
+
+  if (sample === "idp-initiated") {
+    const idpPortalUrl = "https://idp.example.org/portal/launch?app=sp";
+    return [
+      { ...httpRequest3, url: idpPortalUrl },
+      { ...httpResponse4, url: idpPortalUrl },
+      httpRequest5,
+      httpResponse6,
+    ];
+  }
 
   return [httpRequest1, httpResponse2, httpRequest3, httpResponse4, httpRequest5, httpResponse6];
 }
