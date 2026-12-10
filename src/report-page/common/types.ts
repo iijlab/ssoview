@@ -5,7 +5,9 @@
 
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type SamlLog } from "@/core/sso/saml-log.ts";
+import { type SsoFlow } from "@/core/sso/sso-flow.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
+import { type TracingLifecycleEvent } from "@/core/tracing/tracing-event.ts";
 import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 
 export type ContentSectionId = SummarySectionId | SamlSectionId | HttpSectionId;
@@ -22,4 +24,12 @@ export type FlowData = {
   tracingSession: TracingSession;
   samlLogs: SamlLog[];
   httpMessages: HttpMessage[];
+  tracingLifecycleEvents: TracingLifecycleEvent[];
+};
+
+export type SessionData = {
+  httpMessageRecord: HttpMessageRecord;
+  ssoFlow: SsoFlow;
+  authnRequestXml?: string;
+  responseXml?: string;
 };

@@ -7,17 +7,6 @@ import { type TracingLifecycleEvent } from "@/core/tracing/tracing-event.ts";
 import { findAllTracingLifecycleEvents } from "@/core/tracing/tracing-event-repository.ts";
 import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 
-export async function getTracingSession(
-  tracingSessionId: string,
-): Promise<TracingSession | undefined | Error> {
-  const tracingSessions = await getTracingSessions();
-  if (tracingSessions instanceof Error) {
-    return tracingSessions;
-  }
-
-  return tracingSessions.find((s) => s.id === tracingSessionId);
-}
-
 export async function getTracingSessions(): Promise<TracingSession[] | Error> {
   const tracingLifecycleEvents = await findAllTracingLifecycleEvents();
   if (tracingLifecycleEvents instanceof Error) {
@@ -27,7 +16,9 @@ export async function getTracingSessions(): Promise<TracingSession[] | Error> {
   return deriveTracingSessions(tracingLifecycleEvents).toSorted((a, b) => (a.id < b.id ? 1 : -1));
 }
 
-function deriveTracingSessions(tracingLifecycleEvents: TracingLifecycleEvent[]): TracingSession[] {
+export function deriveTracingSessions(
+  tracingLifecycleEvents: TracingLifecycleEvent[],
+): TracingSession[] {
   return tracingLifecycleEvents.reduce((tracingSessions, event): TracingSession[] => {
     switch (event.type) {
       case "TracingStarted":

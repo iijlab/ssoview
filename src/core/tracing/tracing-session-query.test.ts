@@ -15,7 +15,7 @@ import {
   newTracingStoppedEvent,
 } from "@/core/tracing/tracing-event.ts";
 import { findAllTracingLifecycleEvents } from "@/core/tracing/tracing-event-repository.ts";
-import { getTracingSession, getTracingSessions } from "./tracing-session-query.ts";
+import { getTracingSessions } from "./tracing-session-query.ts";
 
 vi.mock("@/core/tracing/tracing-event-repository.ts", () => ({
   findAllTracingLifecycleEvents: vi.fn(),
@@ -135,44 +135,5 @@ describe("getTracingSessions", () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(error);
 
     expect(await getTracingSessions()).toBe(error);
-  });
-});
-
-describe("getTracingSession", () => {
-  it("returns the imported tracing session with the given ID", async () => {
-    const started = event("TracingStarted");
-    const imported = event("ArchiveImported");
-    mockEvents(started, imported);
-
-    expect(await getTracingSession(imported.id)).toEqual({
-      id: imported.id,
-      imported: true,
-      importedAt: imported.recordedAt,
-    });
-  });
-
-  it("returns the tracing session with the given ID", async () => {
-    const started = event("TracingStarted");
-    const imported = event("ArchiveImported");
-    mockEvents(started, imported);
-
-    expect(await getTracingSession(started.id)).toEqual({
-      id: started.id,
-      imported: false,
-      startedAt: started.recordedAt,
-    });
-  });
-
-  it("returns undefined for an unknown ID", async () => {
-    mockEvents(event("ArchiveImported"));
-
-    expect(await getTracingSession("unknown")).toBeUndefined();
-  });
-
-  it("returns the error when the events cannot be retrieved", async () => {
-    const error = new Error("error");
-    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(error);
-
-    expect(await getTracingSession("unknown")).toBe(error);
   });
 });

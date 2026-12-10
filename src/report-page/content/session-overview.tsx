@@ -4,6 +4,7 @@
  */
 
 import { type SsoFlow } from "@/core/sso/sso-flow.ts";
+import { SessionWarnings } from "./session-warnings.tsx";
 import { buildSessionData, buildSessionResult } from "./content-builders.ts";
 
 type SessionOverviewProps = {
@@ -26,6 +27,8 @@ export function SessionOverview({ ssoFlow, authnRequestXml, responseXml }: Sessi
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-950 p-6">
       <h2 className="mb-6 text-3xl font-bold">Single Sign-On Session Summary</h2>
+
+      <SessionWarnings warnings={ssoFlow.warning} />
 
       <section className="mb-6">
         <h3 className="mb-4 text-2xl font-bold">Session Result</h3>

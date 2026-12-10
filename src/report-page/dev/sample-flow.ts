@@ -12,6 +12,7 @@ import {
   detectSamlSignalFromHttpResponse,
 } from "@/core/sso/saml-signal-detector.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
+import { type TracingLifecycleEvent } from "@/core/tracing/tracing-event.ts";
 import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 import { type FlowData } from "@/report-page/common/types.ts";
 import sampleAuthnRequestXmlRaw from "./authn-request.xml?raw";
@@ -59,7 +60,13 @@ export async function buildSampleFlowData(sample: string | null): Promise<FlowDa
     endedAt: "2004-12-05T09:22:06.000Z",
   };
 
-  return { ssoTrace, tracingSession, samlLogs, httpMessages };
+  return {
+    ssoTrace,
+    tracingSession,
+    samlLogs,
+    httpMessages,
+    tracingLifecycleEvents: buildSampleTracingLifecycleEvents(sample, httpMessages),
+  };
 }
 
 async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessage[]> {
@@ -226,6 +233,10 @@ function selectSampleHttpMessages(
     return allHttpMessages.slice(0, Number(stepMatch[1]));
   }
 
+  if (sample === "recording-ended-early") {
+    return allHttpMessages.slice(0, 3);
+  }
+
   // Remove specific steps to simulate missing data (e.g., ?sample=missing-3,4)
   const missingMatch = sample?.match(/^missing-([\d,]+)$/);
   if (missingMatch) {
@@ -234,6 +245,41 @@ function selectSampleHttpMessages(
   }
 
   return allHttpMessages;
+}
+
+function buildSampleTracingLifecycleEvents(
+  sample: string | null,
+  httpMessages: HttpMessage[],
+): TracingLifecycleEvent[] {
+  const lastHttpMessage = httpMessages.at(-1);
+  const tabId = lastHttpMessage?.tabId;
+  if (sample !== "recording-ended-early" || lastHttpMessage === undefined || tabId === undefined) {
+    return [];
+  }
+
+  return [
+    { id: "event-001", recordedAt: "2004-12-05T09:21:57.000Z", type: "TracingStarted" },
+    {
+      id: "event-002",
+      recordedAt: "2004-12-05T09:21:57.000Z",
+      type: "TabTracingStarted",
+      tabId,
+    },
+    {
+      id: "event-003",
+      recordedAt: "2004-12-05T09:21:57.000Z",
+      type: "DebuggingStarted",
+      tabId,
+    },
+    {
+      id: "event-004",
+      recordedAt: lastHttpMessage.observedAt,
+      type: "DebuggingStopped",
+      tabId,
+      detachedBy: "chrome",
+      detachReason: "target_closed",
+    },
+  ];
 }
 
 async function buildSampleSamlLogs(
