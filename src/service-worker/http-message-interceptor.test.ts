@@ -159,6 +159,32 @@ describe("registerHttpInterceptionHandlers", () => {
     );
   });
 
+  it("gets the response body before continuing the response", async () => {
+    // Chrome cannot return the body once the response is continued.
+    sendCommand.mockImplementation(async (_source: unknown, method: string) =>
+      method === "Fetch.getResponseBody" ? { body: "<html></html>", base64Encoded: false } : {},
+    );
+    const onHttpResponseIntercepted = vi.fn();
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+
+    fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(200));
+
+    await vi.waitFor(() =>
+      expect(sendCommand).toHaveBeenCalledWith({ tabId: 1 }, "Fetch.continueResponse", {
+        requestId: "req-1",
+      }),
+    );
+    expect(sendCommand.mock.calls.map(([, method]) => method)).toEqual([
+      "Fetch.getResponseBody",
+      "Fetch.continueResponse",
+    ]);
+    expect(onHttpResponseIntercepted).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ body: "<html></html>" }),
+      savedHttpRequest,
+    );
+  });
+
   it("does not send Fetch.getResponseBody for redirects", async () => {
     const onHttpResponseIntercepted = vi.fn();
     registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);

@@ -43,6 +43,7 @@ async function setUpServiceWorker() {
   const { findHttpRequestByFetchRequestId } =
     await import("@/core/http/http-message-repository.ts");
   const { runTracingControl } = await import("@/service-worker/tracing-control-serializer.ts");
+  const { isTabTracingTerminated } = await import("@/core/tracing/tab-tracing-query.ts");
 
   const terminatedTabIds: number[] = [];
   const subscribeError = subscribeCaptureTerminatedEvent(async (tabId) => {
@@ -104,6 +105,10 @@ async function setUpServiceWorker() {
     return request;
   }
 
+  async function tabTracingTerminated(tabId: number, at: string) {
+    return isTabTracingTerminated(await lifecycleEvents(), tabId, at);
+  }
+
   return {
     fake,
     takeWarnings: environment.takeWarnings,
@@ -118,6 +123,7 @@ async function setUpServiceWorker() {
     lifecycleEventsOf,
     recordedTabTracings,
     tracingRequestFromTab,
+    tabTracingTerminated,
   };
 }
 
@@ -299,6 +305,8 @@ describe("when a child tab ends", () => {
     const sw = await setUpServiceWorker();
     await startTracingWithChild(sw);
 
+    const tracedAt = new Date().toISOString();
+
     sw.fake.detachWithTabOpen(childTabId);
     await sw.drain();
 
@@ -313,15 +321,21 @@ describe("when a child tab ends", () => {
       expect.objectContaining({ tabId: parentTabId }),
     );
     expect(sw.terminatedTabIds).toEqual([]);
+    expect(await sw.tabTracingTerminated(childTabId, tracedAt)).toBe(true);
+    expect(await sw.tabTracingTerminated(parentTabId, tracedAt)).toBe(false);
   });
 
   it("stops tracing everything when the user detaches the debugger from the banner", async () => {
     const sw = await setUpServiceWorker();
     await startTracingWithChild(sw);
 
+    const tracedAt = new Date().toISOString();
+
     sw.fake.cancelDebugger();
     await sw.drain();
 
+    expect(await sw.tabTracingTerminated(parentTabId, tracedAt)).toBe(true);
+    expect(await sw.tabTracingTerminated(childTabId, tracedAt)).toBe(true);
     expect(await sw.attachedTabIds()).toEqual([]);
     expect(await sw.recordedTabTracings()).toEqual([]);
     expect(await sw.lifecycleEventsOf(["TracingStopped"])).toHaveLength(1);
@@ -356,12 +370,15 @@ describe("when the tracing ends", () => {
   it("stops the child tabs when the user stops tracing", async () => {
     const sw = await setUpServiceWorker();
     await startTracingWithChild(sw);
+    const tracedAt = new Date().toISOString();
 
     const stopError = await sw.stopMonitoring(parentTabId);
 
     expect(stopError).toBeUndefined();
     await expectEverythingStopped(sw);
     expect(sw.terminatedTabIds).toEqual([]);
+    expect(await sw.tabTracingTerminated(parentTabId, tracedAt)).toBe(false);
+    expect(await sw.tabTracingTerminated(childTabId, tracedAt)).toBe(false);
     expect(sw.fake.chrome.action.setBadgeText).toHaveBeenLastCalledWith(
       { text: "" },
       expect.any(Function),
@@ -371,34 +388,44 @@ describe("when the tracing ends", () => {
   it("stops the child tabs when the side panel closes", async () => {
     const sw = await setUpServiceWorker();
     await startTracingWithChild(sw);
+    const tracedAt = new Date().toISOString();
 
     sw.fake.closeSidePanel(parentTabId);
     await sw.drain();
 
     await expectEverythingStopped(sw);
     expect(sw.terminatedTabIds).toEqual([]);
+    expect(await sw.tabTracingTerminated(parentTabId, tracedAt)).toBe(false);
+    expect(await sw.tabTracingTerminated(childTabId, tracedAt)).toBe(false);
   });
 
   it("stops the child tabs and reports it once when the traced tab closes", async () => {
     const sw = await setUpServiceWorker();
     await startTracingWithChild(sw);
+    const tracedAt = new Date().toISOString();
 
     sw.fake.closeTab(parentTabId, { sidePanelOpen: false });
     await sw.drain();
 
     await expectEverythingStopped(sw);
     expect(sw.terminatedTabIds).toEqual([parentTabId]);
+    expect(await sw.tabTracingTerminated(parentTabId, tracedAt)).toBe(true);
+    expect(await sw.tabTracingTerminated(childTabId, tracedAt)).toBe(true);
   });
 
   it("stops the child tabs without a report when the traced tab closes with its side panel", async () => {
     const sw = await setUpServiceWorker();
     await startTracingWithChild(sw);
+    const tracedAt = new Date().toISOString();
 
     sw.fake.closeTab(parentTabId);
     await sw.drain();
 
     await expectEverythingStopped(sw);
     expect(sw.terminatedTabIds).toEqual([]);
+    // Closing the side panel stops the child tab before onDetach records the parent tab's stop.
+    expect(await sw.tabTracingTerminated(parentTabId, tracedAt)).toBe(true);
+    expect(await sw.tabTracingTerminated(childTabId, tracedAt)).toBe(true);
   });
 
   it("stops the child tabs that Chrome detached before the user stops tracing", async () => {

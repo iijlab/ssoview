@@ -112,11 +112,9 @@ describe("startDebugging", () => {
 
     expect(result).toBeUndefined();
     expect(attach).toHaveBeenCalledExactlyOnceWith({ tabId: 1 }, "1.3");
-    expect(sendCommand).toHaveBeenCalledExactlyOnceWith(
-      { tabId: 1 },
-      "Fetch.enable",
-      expect.anything(),
-    );
+    expect(sendCommand).toHaveBeenCalledExactlyOnceWith({ tabId: 1 }, "Fetch.enable", {
+      patterns: [{ resourceType: "Document" }],
+    });
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ type: "DebuggingStarted", tabId: 1 }),
     );
