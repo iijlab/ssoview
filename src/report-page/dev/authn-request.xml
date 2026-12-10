@@ -9,4 +9,8 @@
   <samlp:NameIDPolicy AllowCreate="true"
                       Format="urn:oasis:names:tc:SAML:2.0:nameid-format:transient"
                       SPNameQualifier="https://affiliation.example.com"/>
+  <samlp:RequestedAuthnContext Comparison="minimum">
+    <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:TimeSyncToken</saml:AuthnContextClassRef>
+    <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>
+  </samlp:RequestedAuthnContext>
 </samlp:AuthnRequest>
