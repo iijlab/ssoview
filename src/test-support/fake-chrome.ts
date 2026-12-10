@@ -1,0 +1,156 @@
+/**
+ * @copyright Internet Initiative Japan Inc. All rights reserved.
+ * @license BSD-3-Clause
+ */
+
+import type Protocol from "devtools-protocol";
+import { vi } from "vitest";
+
+type MessageListener = (
+  message: unknown,
+  sender: chrome.runtime.MessageSender,
+  sendResponse: (response?: unknown) => void,
+) => boolean | void;
+
+type DebuggerListener = (source: chrome.debugger.Debuggee, method: string, params?: object) => void;
+
+function toJsonValue(value: unknown): unknown {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+export function installFakeChrome() {
+  const storage = new Map<string, unknown>();
+  const attachedTabs = new Set<number>();
+  // Like Chrome, requests pause only after Fetch.enable on the current attachment.
+  const fetchEnabledTabs = new Set<number>();
+  const messageListeners: MessageListener[] = [];
+  const debuggerListeners: DebuggerListener[] = [];
+  const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
+
+  const fakeChrome = {
+    storage: {
+      session: {
+        get: async (keys: string[] | null) =>
+          Object.fromEntries(
+            (keys ?? [...storage.keys()])
+              .filter((key) => storage.has(key))
+              .map((key) => [key, structuredClone(storage.get(key))]),
+          ),
+        set: vi.fn(async (items: Record<string, unknown>) => {
+          for (const [key, value] of Object.entries(items)) {
+            storage.set(key, structuredClone(value));
+          }
+        }),
+        remove: async (keys: string | string[]) => {
+          for (const key of typeof keys === "string" ? [keys] : keys) {
+            storage.delete(key);
+          }
+        },
+        getKeys: async () => [...storage.keys()],
+      },
+    },
+    runtime: {
+      ContextType: { SIDE_PANEL: "SIDE_PANEL" },
+      onMessage: {
+        addListener: (listener: MessageListener) => messageListeners.push(listener),
+      },
+      sendMessage: vi.fn(
+        async (message: unknown): Promise<unknown> =>
+          new Promise((resolve) => {
+            // Deliberately broadcast to every listener: sender exclusion and errors for
+            // missing receivers are outside this minimal fake's scope. A notification
+            // listener can handle a message without replying; that is not a missing receiver.
+            // Tests that need the missing-receiver error reject this mock themselves.
+            // Like Chrome, both the message and the response go through JSON serialization.
+            const sendResponse = (response?: unknown) => resolve(toJsonValue(response));
+            let awaitingResponse = false;
+            for (const listener of messageListeners) {
+              if (listener(toJsonValue(message), {}, sendResponse) === true) {
+                awaitingResponse = true;
+              }
+            }
+            if (!awaitingResponse) {
+              resolve(undefined);
+            }
+          }),
+      ),
+    },
+    debugger: {
+      attach: vi.fn(async ({ tabId }: { tabId: number }, _version: string) => {
+        if (attachedTabs.has(tabId)) {
+          throw new Error(`Another debugger is already attached to the tab with id: ${tabId}.`);
+        }
+        attachedTabs.add(tabId);
+      }),
+      detach: vi.fn(async ({ tabId }: { tabId: number }) => {
+        if (!attachedTabs.delete(tabId)) {
+          throw new Error(`Debugger is not attached to the tab with id: ${tabId}.`);
+        }
+        fetchEnabledTabs.delete(tabId);
+        // Explicit detach does not fire onDetach.
+      }),
+      getTargets: async () =>
+        [...attachedTabs].map((tabId) => ({
+          id: String(tabId),
+          tabId,
+          attached: true,
+          type: "page",
+        })),
+      onEvent: {
+        addListener: (listener: DebuggerListener) => debuggerListeners.push(listener),
+      },
+      onDetach: { addListener: vi.fn() },
+      sendCommand: vi.fn(
+        async ({ tabId }: { tabId: number }, method: string, params?: { requestId?: string }) => {
+          if (!attachedTabs.has(tabId)) {
+            throw new Error(`Debugger is not attached to tab ${tabId}`);
+          }
+          // Paused requests are not tracked: unlike Chrome, a request can be continued twice,
+          // an unknown requestId can be continued, and the body can still be fetched after
+          // Fetch.continueResponse. The body-before-continue order is checked in the
+          // interceptor unit test instead.
+          switch (method) {
+            case "Fetch.enable":
+              fetchEnabledTabs.add(tabId);
+              return;
+            case "Fetch.continueRequest":
+            case "Fetch.continueResponse":
+              return;
+            case "Fetch.getResponseBody": {
+              const body = responseBodies.get(params?.requestId ?? "");
+              if (body === undefined) {
+                throw new Error(`No response body for ${params?.requestId}`);
+              }
+              return structuredClone(body);
+            }
+            default:
+              throw new Error(`Unsupported debugger command: ${method}`);
+          }
+        },
+      ),
+    },
+    action: {
+      onClicked: { addListener: vi.fn() },
+      setIcon: vi.fn((_details: unknown, callback: () => void) => callback()),
+      setBadgeText: vi.fn((_details: unknown, callback: () => void) => callback()),
+      setBadgeTextColor: vi.fn((_details: unknown, callback: () => void) => callback()),
+      setBadgeBackgroundColor: vi.fn((_details: unknown, callback: () => void) => callback()),
+    },
+    sidePanel: { onClosed: { addListener: vi.fn() } },
+  };
+
+  vi.stubGlobal("chrome", fakeChrome);
+
+  return {
+    chrome: fakeChrome,
+    responseBodies,
+    emitRequestPaused(tabId: number, event: Protocol.Fetch.RequestPausedEvent) {
+      if (!fetchEnabledTabs.has(tabId) || debuggerListeners.length === 0) {
+        throw new Error("No debugger listener with Fetch enabled");
+      }
+      for (const listener of debuggerListeners) {
+        listener({ tabId }, "Fetch.requestPaused", structuredClone(event));
+      }
+    },
+  };
+}
