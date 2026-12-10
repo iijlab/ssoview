@@ -160,6 +160,25 @@ const qualifiedResponseXml = `
                 Version="2.0"
                 IssueInstant="2026-01-01T00:00:05Z">
   <saml:Issuer>https://idp.example.org</saml:Issuer>
+  <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+    <ds:SignedInfo>
+      <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#">
+        <ec:InclusiveNamespaces xmlns:ec="http://www.w3.org/2001/10/xml-exc-c14n#" PrefixList="#default samlp"/>
+      </ds:CanonicalizationMethod>
+      <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+      <ds:Reference URI="#_resp789">
+        <ds:Transforms>
+          <ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+          <ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#">
+            <ec:InclusiveNamespaces xmlns:ec="http://www.w3.org/2001/10/xml-exc-c14n#" PrefixList="xs"/>
+          </ds:Transform>
+        </ds:Transforms>
+        <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+        <ds:DigestValue>c3ludGhldGljLWRpZ2VzdA==</ds:DigestValue>
+      </ds:Reference>
+    </ds:SignedInfo>
+    <ds:SignatureValue>c3ludGhldGljLXNpZ25hdHVyZQ==</ds:SignatureValue>
+  </ds:Signature>
   <samlp:Status>
     <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
   </samlp:Status>
@@ -601,10 +620,58 @@ describe("buildAuthnRequestDetails", () => {
     ]);
   });
 
-  it("omits RequestedAuthnContext section when not present", () => {
+  it("omits RequestedAuthnContext and AuthnRequest Signature sections when not present", () => {
     const result = buildAuthnRequestDetails(sampleAuthnRequestXml);
 
     expect(findSection(result?.sections, "RequestedAuthnContext")).toBeUndefined();
+    expect(findSection(result?.sections, "AuthnRequest Signature")).toBeUndefined();
+  });
+
+  it("builds AuthnRequest Signature section with each PrefixList after its algorithm", () => {
+    const xml = `
+      <samlp:AuthnRequest
+        xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+        ID="_req1"
+        Version="2.0"
+        IssueInstant="2026-01-01T00:00:00Z">
+        <saml:Issuer>https://sp.example.com</saml:Issuer>
+        <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+          <ds:SignedInfo>
+            <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#">
+              <ec:InclusiveNamespaces xmlns:ec="http://www.w3.org/2001/10/xml-exc-c14n#" PrefixList="saml"/>
+            </ds:CanonicalizationMethod>
+            <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+            <ds:Reference URI="#_req1">
+              <ds:Transforms>
+                <ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+                <ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#">
+                  <ec:InclusiveNamespaces xmlns:ec="http://www.w3.org/2001/10/xml-exc-c14n#" PrefixList="xs xsi"/>
+                </ds:Transform>
+              </ds:Transforms>
+              <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+              <ds:DigestValue>c3ludGhldGljLWRpZ2VzdA==</ds:DigestValue>
+            </ds:Reference>
+          </ds:SignedInfo>
+          <ds:SignatureValue>c3ludGhldGljLXNpZ25hdHVyZQ==</ds:SignatureValue>
+        </ds:Signature>
+      </samlp:AuthnRequest>
+    `;
+    const result = buildAuthnRequestDetails(xml);
+    const section = findSection(result?.sections, "AuthnRequest Signature");
+
+    expect(section?.fields.map((f) => [f.name, f.value])).toEqual([
+      ["CanonicalizationMethod", "http://www.w3.org/2001/10/xml-exc-c14n#"],
+      ["CanonicalizationMethod PrefixList", "saml"],
+      ["SignatureMethod", "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"],
+      ["Reference URI", "#_req1"],
+      ["Transform", "http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+      ["Transform", "http://www.w3.org/2001/10/xml-exc-c14n#"],
+      ["Transform PrefixList", "xs xsi"],
+      ["DigestMethod", "http://www.w3.org/2001/04/xmlenc#sha256"],
+      ["DigestValue", "c3ludGhldGljLWRpZ2VzdA=="],
+      ["SignatureValue", "c3ludGhldGljLXNpZ25hdHVyZQ=="],
+    ]);
   });
 });
 
@@ -783,6 +850,14 @@ describe("buildResponseDetails", () => {
 
     expect(field?.value).toBe("user@example.com");
     expect(field?.description).toBe("mail");
+  });
+
+  it("shows the PrefixList of the Response signature", () => {
+    const result = buildResponseDetails(qualifiedResponseXml);
+    const section = findSection(result?.sections, "Response Signature");
+
+    expect(findField(section, "CanonicalizationMethod PrefixList")).toBe("#default samlp");
+    expect(findField(section, "Transform PrefixList")).toBe("xs");
   });
 });
 
