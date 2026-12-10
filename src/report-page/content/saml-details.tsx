@@ -41,7 +41,9 @@ export function SamlDetails({ kind, rawXml }: SamlDetailsProps) {
                   >
                     <td className="w-1/4 px-4 py-3 font-semibold text-gray-300">{field.name}</td>
                     <td className="w-1/2 px-4 py-3 font-mono wrap-anywhere">{field.value}</td>
-                    <td className="w-1/4 px-4 py-3 text-sm text-gray-400">{field.description}</td>
+                    <td className="w-1/4 px-4 py-3 text-sm text-gray-400 wrap-anywhere">
+                      {field.description}
+                    </td>
                   </tr>
                 ))}
               </tbody>
