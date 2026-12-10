@@ -48,6 +48,7 @@ export type OutgoingSamlAuthnRequest = SamlLogBase & {
 export type IncomingSamlResponse = SamlLogBase & {
   step: 4;
   type: "IncomingSamlResponse";
+  hasInResponseTo?: boolean;
   samlStatusCode: string;
 };
 
@@ -55,6 +56,7 @@ export type IncomingSamlResponse = SamlLogBase & {
 export type OutgoingSamlResponse = SamlLogBase & {
   step: 5;
   type: "OutgoingSamlResponse";
+  hasInResponseTo?: boolean;
   samlStatusCode: string;
 };
 
@@ -72,7 +74,8 @@ export function isSamlLog(u: unknown): u is SamlLog {
     typeof u.httpMessageId === "string" &&
     typeof u.observedAt === "string" &&
     typeof u.serverHostname === "string" &&
-    (!("samlStatusCode" in u) || typeof u.samlStatusCode === "string")
+    (!("samlStatusCode" in u) || typeof u.samlStatusCode === "string") &&
+    (u.hasInResponseTo === undefined || typeof u.hasInResponseTo === "boolean")
   );
 }
 
@@ -125,6 +128,7 @@ export function newSamlLog(
         step: 4,
         type: samlSignal.type,
         action: "Identity Provider issues SAML Response",
+        hasInResponseTo: samlSignal.hasInResponseTo,
         samlStatusCode: samlSignal.samlStatusCode,
       };
     case "OutgoingSamlResponse":
@@ -136,6 +140,7 @@ export function newSamlLog(
           httpMessage.method === "POST"
             ? "User Agent submits SAML Response to Service Provider"
             : "User Agent redirects SAML Response to Service Provider",
+        hasInResponseTo: samlSignal.hasInResponseTo,
         samlStatusCode: samlSignal.samlStatusCode,
       };
     case "AuthenticatedResourceResponse":

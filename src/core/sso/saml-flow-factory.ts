@@ -46,6 +46,14 @@ function updateSsoFlow(ssoFlow: SsoFlow, samlLog: SamlLog): SsoFlow {
       ? "idp"
       : "sp";
 
+  const initiator =
+    (samlLog.type === "IncomingSamlResponse" || samlLog.type === "OutgoingSamlResponse") &&
+    samlLog.hasInResponseTo !== undefined
+      ? samlLog.hasInResponseTo
+        ? "sp"
+        : "idp"
+      : undefined;
+
   const warning: string[] = [];
 
   return {
@@ -54,6 +62,7 @@ function updateSsoFlow(ssoFlow: SsoFlow, samlLog: SamlLog): SsoFlow {
     endedAt: ssoFlow.endedAt ?? (status !== "in_progress" ? samlLog.observedAt : undefined),
     sp: ssoFlow.sp ?? (role === "sp" ? samlLog.serverHostname : undefined),
     idp: ssoFlow.idp ?? (role === "idp" ? samlLog.serverHostname : undefined),
+    initiator: ssoFlow.initiator ?? initiator,
     status,
     action: samlLog.action,
     warning: [...ssoFlow.warning, ...warning],

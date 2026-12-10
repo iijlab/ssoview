@@ -64,6 +64,29 @@ describe("isSamlLog", () => {
     expect(isSamlLog({ ...makeSamlLogFields(), serverHostname: null })).toBe(false);
   });
 
+  it("accepts an older response log without hasInResponseTo", () => {
+    expect(
+      isSamlLog({
+        ...makeSamlLogFields(),
+        type: "IncomingSamlResponse",
+        step: 4,
+        samlStatusCode: "urn:...:Success",
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a response log when hasInResponseTo is not a boolean", () => {
+    expect(
+      isSamlLog({
+        ...makeSamlLogFields(),
+        type: "IncomingSamlResponse",
+        step: 4,
+        samlStatusCode: "urn:...:Success",
+        hasInResponseTo: "true",
+      }),
+    ).toBe(false);
+  });
+
   it("returns false when optional samlStatusCode is not a string", () => {
     expect(isSamlLog({ ...makeSamlLogFields(), samlStatusCode: 200 })).toBe(false);
   });
@@ -177,7 +200,7 @@ describe("newSamlLog", () => {
     });
   });
 
-  it("creates a step 4 log with the samlStatusCode", () => {
+  it("creates a step 4 log with the response correlation flag and status code", () => {
     const response = makeResponse({ url: "https://idp.example.org/sso" });
 
     const result = newSamlLog(
@@ -185,6 +208,7 @@ describe("newSamlLog", () => {
       {
         type: "IncomingSamlResponse",
         correlationKey: "correlation-key-1",
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       },
       response,
@@ -194,11 +218,12 @@ describe("newSamlLog", () => {
       step: 4,
       type: "IncomingSamlResponse",
       action: "Identity Provider issues SAML Response",
+      hasInResponseTo: true,
       samlStatusCode: STATUS_SUCCESS,
     });
   });
 
-  it("creates a step 5 log with the samlStatusCode", () => {
+  it("creates a step 5 log with the response correlation flag and status code", () => {
     const request = makeRequest({ url: "https://sp.example.com/acs", method: "POST" });
 
     const result = newSamlLog(
@@ -206,6 +231,7 @@ describe("newSamlLog", () => {
       {
         type: "OutgoingSamlResponse",
         correlationKey: "correlation-key-1",
+        hasInResponseTo: false,
         samlStatusCode: STATUS_SUCCESS,
       },
       request,
@@ -215,6 +241,7 @@ describe("newSamlLog", () => {
       step: 5,
       type: "OutgoingSamlResponse",
       action: "User Agent submits SAML Response to Service Provider",
+      hasInResponseTo: false,
       samlStatusCode: STATUS_SUCCESS,
     });
   });

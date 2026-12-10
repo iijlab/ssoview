@@ -14,12 +14,15 @@ export type SsoFlow = {
   endedAt?: string;
   sp?: string;
   idp?: string;
+  initiator?: SsoFlowInitiator;
   status?: SsoFlowStatus;
   action?: string;
   warning: string[];
 };
 
 type SsoProtocol = "saml" | "oidc";
+
+export type SsoFlowInitiator = "sp" | "idp";
 
 type SsoFlowStatus = "in_progress" | "succeeded" | "failed";
 

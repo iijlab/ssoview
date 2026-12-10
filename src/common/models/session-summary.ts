@@ -24,6 +24,17 @@ type SessionSsoProtocol = "saml" | "oidc";
 type SessionStatus = "in_progress" | "succeeded" | "failed";
 
 export function toSessionSummary(ssoFlow: SsoFlow): SessionSummary {
-  const { id, live, startedAt, endedAt, ...rest } = ssoFlow;
-  return { ...rest, capturing: live, sessionId: id, start: startedAt, end: endedAt };
+  return {
+    protocol: ssoFlow.protocol,
+    imported: ssoFlow.imported,
+    capturing: ssoFlow.live,
+    sessionId: ssoFlow.id,
+    start: ssoFlow.startedAt,
+    end: ssoFlow.endedAt,
+    sp: ssoFlow.sp,
+    idp: ssoFlow.idp,
+    status: ssoFlow.status,
+    action: ssoFlow.action,
+    warning: ssoFlow.warning,
+  };
 }

@@ -157,6 +157,53 @@ describe("deriveSsoFlowFromSamlLogs", () => {
     expect(result).toMatchObject({ sp: "sp.example.com", idp: "idp.example.org" });
   });
 
+  it("sets initiator to sp when the Response has InResponseTo", () => {
+    const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
+      makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
+      makeSamlLog({ type: "OutgoingSamlAuthnRequest" }),
+      makeSamlLog({ type: "IncomingSamlResponse", hasInResponseTo: true }),
+      makeSamlLog({ type: "OutgoingSamlResponse", hasInResponseTo: true }),
+      makeSamlLog({ type: "AuthenticatedResourceResponse" }),
+    ]);
+
+    expect(ssoFlow).toMatchObject({ initiator: "sp" });
+  });
+
+  it("sets initiator to idp when the Response has no InResponseTo", () => {
+    const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
+      makeSamlLog({ type: "IncomingSamlResponse", hasInResponseTo: false }),
+      makeSamlLog({ type: "OutgoingSamlResponse", hasInResponseTo: false }),
+      makeSamlLog({ type: "AuthenticatedResourceResponse" }),
+    ]);
+
+    expect(ssoFlow).toMatchObject({ initiator: "idp" });
+  });
+
+  it("sets initiator to sp without AuthnRequest logs when the Response has InResponseTo", () => {
+    const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
+      makeSamlLog({ type: "OutgoingSamlResponse", hasInResponseTo: true }),
+    ]);
+
+    expect(ssoFlow).toMatchObject({ initiator: "sp" });
+  });
+
+  it("leaves initiator undefined before a Response log", () => {
+    const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
+      makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
+      makeSamlLog({ type: "OutgoingSamlAuthnRequest" }),
+    ]);
+
+    expect(ssoFlow.initiator).toBeUndefined();
+  });
+
+  it("leaves the initiator unknown for an older Response log", () => {
+    const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
+      makeSamlLog({ type: "IncomingSamlResponse" }),
+    ]);
+
+    expect(ssoFlow.initiator).toBeUndefined();
+  });
+
   it("sets action to the last log's action", () => {
     const result = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, [
       makeSamlLog({ step: 2, type: "IncomingSamlAuthnRequest", action: "first action" }),
