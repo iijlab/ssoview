@@ -740,6 +740,20 @@ describe("SAML details", () => {
 
   const withoutSpaceBetweenTags = (xml: string) => xml.trim().replace(/>\s*</g, "><");
 
+  it("allows a long attribute description to wrap", async () => {
+    const friendlyName = "urn:example:saml:attribute:" + "identifier".repeat(16);
+    const responseXml = samlSuccessResponseXmlRaw.replace(
+      'FriendlyName="mail"',
+      `FriendlyName="${friendlyName}"`,
+    );
+    await renderReportPage(await buildSampleFlowData(null, responseXml));
+
+    const description = getSection("AttributeStatement").getByText(friendlyName, {
+      selector: "td",
+    });
+    expect(description.classList.contains("wrap-anywhere")).toBe(true);
+  });
+
   it("shows a section for each SAML message with the whole XML", async () => {
     const { content } = await renderReportPage(await buildSampleFlowData(null));
 
