@@ -39,6 +39,7 @@ export function parseSamlpAuthnRequestXml(samlpAuthnRequestXml: string): SamlpAu
         "Audience",
         "AuthnContextClassRef",
         "AuthnContextDeclRef",
+        "Transform",
       ].includes(name),
   });
   const output = parseXml(parser, samlpAuthnRequestXml);
@@ -68,6 +69,7 @@ export function parseSamlpAuthnRequestXml(samlpAuthnRequestXml: string): SamlpAu
 // </complexType>
 type SamlpRequestAbstract = {
   issuer?: SamlNameId | Error;
+  signature?: DsSignature | Error;
   $id: XsId | Error;
   $version: string | Error;
   $issueInstant: XsDateTime | Error;
@@ -128,6 +130,9 @@ function toSamlpAuthnRequest(elem: Record<string, unknown>): SamlpAuthnRequest {
   const nameIdPolicyElem = getChildElement(elem, "NameIDPolicy");
   const nameIdPolicy = nameIdPolicyElem && toSamlpNameIdPolicy(nameIdPolicyElem);
 
+  const signatureElem = getChildElement(elem, "Signature");
+  const signature = signatureElem && toDsSignature(signatureElem);
+
   const conditionsElem = getChildElement(elem, "Conditions");
   const conditions = conditionsElem && toSamlConditions(conditionsElem);
 
@@ -137,6 +142,7 @@ function toSamlpAuthnRequest(elem: Record<string, unknown>): SamlpAuthnRequest {
 
   warnUnhandledKeys("AuthnRequest", elem, [
     "Issuer",
+    "Signature",
     "@_ID",
     "@_Version",
     "@_IssueInstant",
@@ -155,6 +161,7 @@ function toSamlpAuthnRequest(elem: Record<string, unknown>): SamlpAuthnRequest {
 
   return {
     issuer,
+    signature,
     $id,
     $version,
     $issueInstant,
@@ -975,7 +982,7 @@ function toSamlAttributeValue(elem: Record<string, unknown>): SamlAttributeValue
 // http://www.w3.org/2000/09/xmldsig#
 //
 
-type DsSignature = {
+export type DsSignature = {
   signedInfo: DsSignedInfo | Error;
   signatureValue: DsSignatureValue | Error;
   keyInfo?: DsKeyInfo | Error;
@@ -1007,7 +1014,7 @@ function toDsSignature(elem: Record<string, unknown>): DsSignature {
 }
 
 type DsSignedInfo = {
-  canonicalizationMethod: DsCanonicalizationMethod | Error;
+  canonicalizationMethod: DsAlgorithmWithInclusiveNamespaces | Error;
   signatureMethod: DsSignatureMethod | Error;
   reference: DsReference | Error;
 };
@@ -1017,7 +1024,7 @@ function toDsSignedInfo(elem: Record<string, unknown>): DsSignedInfo {
   const canonicalizationMethod =
     canonicalizationMethodElem === undefined
       ? new Error("CanonicalizationMethod element not found")
-      : toDsCanonicalizationMethod(canonicalizationMethodElem);
+      : toDsAlgorithmWithInclusiveNamespaces("CanonicalizationMethod", canonicalizationMethodElem);
 
   const signatureMethodElem = getChildElement(elem, "SignatureMethod");
   const signatureMethod =
@@ -1040,18 +1047,28 @@ function toDsSignedInfo(elem: Record<string, unknown>): DsSignedInfo {
   };
 }
 
-type DsCanonicalizationMethod = {
+// Shape shared by CanonicalizationMethod and Transform. With exclusive canonicalization,
+// both may carry an InclusiveNamespaces child.
+type DsAlgorithmWithInclusiveNamespaces = {
+  inclusiveNamespaces?: ExcC14nInclusiveNamespaces | Error;
   $algorithm: string | Error;
 };
 
-function toDsCanonicalizationMethod(elem: Record<string, unknown>): DsCanonicalizationMethod {
+function toDsAlgorithmWithInclusiveNamespaces(
+  context: string,
+  elem: Record<string, unknown>,
+): DsAlgorithmWithInclusiveNamespaces {
   const algorithmAttr = getStringAttr(elem, "@_Algorithm");
   const $algorithm =
     algorithmAttr === undefined ? new Error("Algorithm attribute not found") : algorithmAttr;
 
-  warnUnhandledKeys("CanonicalizationMethod", elem, ["@_Algorithm"]);
+  const inclusiveNamespacesElem = getChildElement(elem, "InclusiveNamespaces");
+  const inclusiveNamespaces =
+    inclusiveNamespacesElem && toExcC14nInclusiveNamespaces(inclusiveNamespacesElem);
 
-  return { $algorithm };
+  warnUnhandledKeys(context, elem, ["InclusiveNamespaces", "@_Algorithm"]);
+
+  return { inclusiveNamespaces, $algorithm };
 }
 
 type DsSignatureMethod = {
@@ -1069,7 +1086,7 @@ function toDsSignatureMethod(elem: Record<string, unknown>): DsSignatureMethod {
 }
 
 type DsReference = {
-  transforms?: DsTransform[] | Error;
+  transforms?: DsAlgorithmWithInclusiveNamespaces[] | Error;
   digestMethod: DsDigestMethod | Error;
   digestValue: DsDigestValue | Error;
   $uri?: string | Error;
@@ -1078,7 +1095,9 @@ type DsReference = {
 function toDsReference(elem: Record<string, unknown>): DsReference {
   const transformsElem = getChildElement(elem, "Transforms");
   const transformElems = transformsElem && getChildElements(transformsElem, "Transform");
-  const transforms = transformElems?.map((e) => toDsTransform(e));
+  const transforms = transformElems?.map((e) =>
+    toDsAlgorithmWithInclusiveNamespaces("Transform", e),
+  );
 
   const digestMethodElem = getChildElement(elem, "DigestMethod");
   const digestMethod =
@@ -1100,20 +1119,6 @@ function toDsReference(elem: Record<string, unknown>): DsReference {
     digestValue,
     $uri: getStringAttr(elem, "@_URI"),
   };
-}
-
-type DsTransform = {
-  $algorithm: string | Error;
-};
-
-function toDsTransform(elem: Record<string, unknown>): DsTransform {
-  const algorithmAttr = getStringAttr(elem, "@_Algorithm");
-  const $algorithm =
-    algorithmAttr === undefined ? new Error("Algorithm attribute not found") : algorithmAttr;
-
-  warnUnhandledKeys("Transform", elem, ["@_Algorithm"]);
-
-  return { $algorithm };
 }
 
 type DsDigestMethod = {
@@ -1210,6 +1215,24 @@ function toDsX509Certificate(elem: Record<string, unknown>): DsX509Certificate {
   warnUnhandledKeys("X509Certificate", elem, ["#text"]);
 
   return { $$content };
+}
+
+//
+// http://www.w3.org/2001/10/xml-exc-c14n#
+//
+
+// <element name="InclusiveNamespaces" type="ec:InclusiveNamespaces"/>
+// <complexType name="InclusiveNamespaces">
+//   <attribute name="PrefixList" type="xsd:string"/>
+// </complexType>
+type ExcC14nInclusiveNamespaces = {
+  $prefixList?: string | Error;
+};
+
+function toExcC14nInclusiveNamespaces(elem: Record<string, unknown>): ExcC14nInclusiveNamespaces {
+  warnUnhandledKeys("InclusiveNamespaces", elem, ["@_PrefixList"]);
+
+  return { $prefixList: getStringAttr(elem, "@_PrefixList") };
 }
 
 //

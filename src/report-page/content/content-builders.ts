@@ -5,7 +5,11 @@
 
 import type Protocol from "devtools-protocol";
 import { type HttpMessage } from "@/core/http/http-message.ts";
-import { parseSamlpAuthnRequestXml, parseSamlpResponseXml } from "@/core/sso/saml-xml-parser.ts";
+import {
+  type DsSignature,
+  parseSamlpAuthnRequestXml,
+  parseSamlpResponseXml,
+} from "@/core/sso/saml-xml-parser.ts";
 import { type SsoFlow } from "@/core/sso/sso-flow.ts";
 import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
@@ -241,7 +245,6 @@ export function buildAuthnRequestDetails(rawXml: string): SamlMessageDetails | u
   const conditions = unwrap(parsed.conditions);
   const audienceRestrictions = unwrap(conditions?.audienceRestrictions);
   const audiences = unwrap(audienceRestrictions?.[0]?.audiences);
-
   const requestedAuthnContext = unwrap(parsed.requestedAuthnContext);
 
   const sections: SamlMessageSection[] = [
@@ -375,6 +378,10 @@ export function buildAuthnRequestDetails(rawXml: string): SamlMessageDetails | u
         })) ?? []),
       ].filter((f) => f.value !== ""),
     },
+    {
+      title: "AuthnRequest Signature",
+      fields: buildSignatureFields(parsed.signature),
+    },
   ].filter((s) => 0 < s.fields.length);
 
   return { sections, rawXml };
@@ -393,18 +400,6 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
   const subjectConfirmations = unwrap(subject?.subjectConfirmations);
   const subjectConfirmation = subjectConfirmations?.[0];
   const subjectConfirmationData = unwrap(subjectConfirmation?.subjectConfirmationData);
-  const responseSignature = unwrap(parsed.signature);
-  const responseSignedInfo = unwrap(responseSignature?.signedInfo);
-  const responseReference = unwrap(responseSignedInfo?.reference);
-  const responseTransforms = unwrap(responseReference?.transforms);
-  const responseKeyInfo = unwrap(responseSignature?.keyInfo);
-  const responseX509Data = unwrap(responseKeyInfo?.x509Data);
-  const assertionSignature = unwrap(assertion?.signature);
-  const assertionSignedInfo = unwrap(assertionSignature?.signedInfo);
-  const assertionReference = unwrap(assertionSignedInfo?.reference);
-  const assertionTransforms = unwrap(assertionReference?.transforms);
-  const assertionKeyInfo = unwrap(assertionSignature?.keyInfo);
-  const assertionX509Data = unwrap(assertionKeyInfo?.x509Data);
   const conditions = unwrap(assertion?.conditions);
   const audienceRestrictions = unwrap(conditions?.audienceRestrictions);
   const audiences = unwrap(audienceRestrictions?.[0]?.audiences);
@@ -471,53 +466,7 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
     },
     {
       title: "Response Signature",
-      fields: [
-        {
-          name: "CanonicalizationMethod",
-          value: unwrap(unwrap(responseSignedInfo?.canonicalizationMethod)?.$algorithm) ?? "",
-          description: "Canonicalization algorithm",
-        },
-        {
-          name: "SignatureMethod",
-          value: unwrap(unwrap(responseSignedInfo?.signatureMethod)?.$algorithm) ?? "",
-          description: "Signature algorithm",
-        },
-        {
-          name: "Reference URI",
-          value: unwrap(responseReference?.$uri) ?? "",
-          description: "Signed element reference",
-        },
-        ...(responseTransforms?.map((t) => ({
-          name: "Transform",
-          value: unwrap(t?.$algorithm) ?? "",
-          description: "Transform algorithm",
-        })) ?? []),
-        {
-          name: "DigestMethod",
-          value: unwrap(unwrap(responseReference?.digestMethod)?.$algorithm) ?? "",
-          description: "Digest algorithm",
-        },
-        {
-          name: "DigestValue",
-          value: unwrap(unwrap(responseReference?.digestValue)?.$$content) ?? "",
-          description: "Digest value",
-        },
-        {
-          name: "SignatureValue",
-          value: unwrap(unwrap(responseSignature?.signatureValue)?.$$content) ?? "",
-          description: "Signature value",
-        },
-        {
-          name: "KeyName",
-          value: unwrap(unwrap(responseKeyInfo?.keyName)?.$$content) ?? "",
-          description: "Key identifier",
-        },
-        {
-          name: "X509Certificate",
-          value: unwrap(unwrap(responseX509Data?.x509Certificate)?.$$content) ?? "",
-          description: "X.509 certificate",
-        },
-      ].filter((f) => f.value !== ""),
+      fields: buildSignatureFields(parsed.signature),
     },
     {
       title: "Subject",
@@ -580,53 +529,7 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
     },
     {
       title: "Assertion Signature",
-      fields: [
-        {
-          name: "CanonicalizationMethod",
-          value: unwrap(unwrap(assertionSignedInfo?.canonicalizationMethod)?.$algorithm) ?? "",
-          description: "Canonicalization algorithm",
-        },
-        {
-          name: "SignatureMethod",
-          value: unwrap(unwrap(assertionSignedInfo?.signatureMethod)?.$algorithm) ?? "",
-          description: "Signature algorithm",
-        },
-        {
-          name: "Reference URI",
-          value: unwrap(assertionReference?.$uri) ?? "",
-          description: "Signed element reference",
-        },
-        ...(assertionTransforms?.map((t) => ({
-          name: "Transform",
-          value: unwrap(t?.$algorithm) ?? "",
-          description: "Transform algorithm",
-        })) ?? []),
-        {
-          name: "DigestMethod",
-          value: unwrap(unwrap(assertionReference?.digestMethod)?.$algorithm) ?? "",
-          description: "Digest algorithm",
-        },
-        {
-          name: "DigestValue",
-          value: unwrap(unwrap(assertionReference?.digestValue)?.$$content) ?? "",
-          description: "Digest value",
-        },
-        {
-          name: "SignatureValue",
-          value: unwrap(unwrap(assertionSignature?.signatureValue)?.$$content) ?? "",
-          description: "Signature value",
-        },
-        {
-          name: "KeyName",
-          value: unwrap(unwrap(assertionKeyInfo?.keyName)?.$$content) ?? "",
-          description: "Key identifier",
-        },
-        {
-          name: "X509Certificate",
-          value: unwrap(unwrap(assertionX509Data?.x509Certificate)?.$$content) ?? "",
-          description: "X.509 certificate",
-        },
-      ].filter((f) => f.value !== ""),
+      fields: buildSignatureFields(assertion?.signature),
     },
     {
       title: "Conditions",
@@ -705,6 +608,79 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
   ].filter((s) => 0 < s.fields.length);
 
   return { sections, rawXml };
+}
+
+function buildSignatureFields(
+  dsSignatureOrError: DsSignature | Error | undefined,
+): SamlMessageField[] {
+  const dsSignature = unwrap(dsSignatureOrError);
+  const dsSignedInfo = unwrap(dsSignature?.signedInfo);
+  const canonicalizationMethod = unwrap(dsSignedInfo?.canonicalizationMethod);
+  const canonicalizationInclusiveNamespaces = unwrap(canonicalizationMethod?.inclusiveNamespaces);
+  const dsReference = unwrap(dsSignedInfo?.reference);
+  const transforms = unwrap(dsReference?.transforms);
+  const dsKeyInfo = unwrap(dsSignature?.keyInfo);
+  const dsX509Data = unwrap(dsKeyInfo?.x509Data);
+
+  return [
+    {
+      name: "CanonicalizationMethod",
+      value: unwrap(canonicalizationMethod?.$algorithm) ?? "",
+      description: "Canonicalization algorithm",
+    },
+    {
+      name: "CanonicalizationMethod PrefixList",
+      value: unwrap(canonicalizationInclusiveNamespaces?.$prefixList) ?? "",
+      description: "Namespace prefixes kept by exclusive canonicalization",
+    },
+    {
+      name: "SignatureMethod",
+      value: unwrap(unwrap(dsSignedInfo?.signatureMethod)?.$algorithm) ?? "",
+      description: "Signature algorithm",
+    },
+    {
+      name: "Reference URI",
+      value: unwrap(dsReference?.$uri) ?? "",
+      description: "Signed element reference",
+    },
+    ...(transforms?.flatMap((t) => [
+      {
+        name: "Transform",
+        value: unwrap(t.$algorithm) ?? "",
+        description: "Transform algorithm",
+      },
+      {
+        name: "Transform PrefixList",
+        value: unwrap(unwrap(t.inclusiveNamespaces)?.$prefixList) ?? "",
+        description: "Namespace prefixes kept by exclusive canonicalization",
+      },
+    ]) ?? []),
+    {
+      name: "DigestMethod",
+      value: unwrap(unwrap(dsReference?.digestMethod)?.$algorithm) ?? "",
+      description: "Digest algorithm",
+    },
+    {
+      name: "DigestValue",
+      value: unwrap(unwrap(dsReference?.digestValue)?.$$content) ?? "",
+      description: "Digest value",
+    },
+    {
+      name: "SignatureValue",
+      value: unwrap(unwrap(dsSignature?.signatureValue)?.$$content) ?? "",
+      description: "Signature value",
+    },
+    {
+      name: "KeyName",
+      value: unwrap(unwrap(dsKeyInfo?.keyName)?.$$content) ?? "",
+      description: "Key identifier",
+    },
+    {
+      name: "X509Certificate",
+      value: unwrap(unwrap(dsX509Data?.x509Certificate)?.$$content) ?? "",
+      description: "X.509 certificate",
+    },
+  ].filter((f) => f.value !== "");
 }
 
 // Convert Error to undefined for easier handling
