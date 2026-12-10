@@ -218,6 +218,7 @@ export function parseSamlpResponseXml(samlpResponseXml: string): SamlpResponse |
     isArray: (name: string) =>
       [
         "Assertion",
+        "EncryptedAssertion",
         "AuthnStatement",
         "AttributeStatement",
         "SubjectConfirmation",
@@ -279,6 +280,7 @@ type SamlpStatusResponse = {
 // </complexType>
 export type SamlpResponse = SamlpStatusResponse & {
   assertions?: SamlAssertion[] | Error;
+  encryptedAssertionCount: number;
 };
 
 function toSamlpResponse(elem: Record<string, unknown>): SamlpResponse {
@@ -308,6 +310,8 @@ function toSamlpResponse(elem: Record<string, unknown>): SamlpResponse {
   const assertionElems = getChildElements(elem, "Assertion");
   const assertions = assertionElems?.map((e) => toSamlAssertion(e));
 
+  const encryptedAssertionCount = getChildElements(elem, "EncryptedAssertion")?.length ?? 0;
+
   warnUnhandledKeys("Response", elem, [
     "Issuer",
     "Signature",
@@ -318,6 +322,7 @@ function toSamlpResponse(elem: Record<string, unknown>): SamlpResponse {
     "@_IssueInstant",
     "@_Destination",
     "Assertion",
+    "EncryptedAssertion",
   ]);
 
   return {
@@ -330,6 +335,7 @@ function toSamlpResponse(elem: Record<string, unknown>): SamlpResponse {
     $issueInstant,
     $destination: getStringAttr(elem, "@_Destination"),
     assertions,
+    encryptedAssertionCount,
   };
 }
 

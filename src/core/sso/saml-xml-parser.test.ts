@@ -1003,6 +1003,103 @@ describe("parseSamlpResponseXml", () => {
   });
 });
 
+describe("parseSamlpResponseXml with EncryptedAssertion", () => {
+  const encryptedResponseXml = `
+<samlp:Response
+  xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+  xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+  xmlns:xenc="http://www.w3.org/2001/04/xmlenc#"
+  ID="_resp456"
+  Version="2.0"
+  IssueInstant="2026-01-01T00:00:05Z">
+  <saml:Issuer>https://idp.example.org</saml:Issuer>
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+  </samlp:Status>
+  <saml:EncryptedAssertion>
+    <xenc:EncryptedData Type="http://www.w3.org/2001/04/xmlenc#Element">
+      <xenc:EncryptionMethod Algorithm="http://www.w3.org/2009/xmlenc11#aes256-gcm"/>
+      <xenc:CipherData>
+        <xenc:CipherValue>c3ludGhldGljLWNpcGhlcnRleHQ=</xenc:CipherValue>
+      </xenc:CipherData>
+    </xenc:EncryptedData>
+  </saml:EncryptedAssertion>
+</samlp:Response>
+`;
+
+  it("counts EncryptedAssertion elements without parsing their contents", () => {
+    const result = parseSamlpResponseXml(encryptedResponseXml);
+    expect(result).not.toBeInstanceOf(Error);
+    if (result instanceof Error) return;
+
+    expect(result.encryptedAssertionCount).toBe(1);
+    expect(result.assertions).toBeUndefined();
+  });
+
+  it("counts multiple EncryptedAssertion elements", () => {
+    const result = parseSamlpResponseXml(`
+<samlp:Response
+  xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+  xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+  xmlns:xenc="http://www.w3.org/2001/04/xmlenc#"
+  ID="_resp456"
+  Version="2.0"
+  IssueInstant="2026-01-01T00:00:05Z">
+  <saml:Issuer>https://idp.example.org</saml:Issuer>
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+  </samlp:Status>
+  <saml:EncryptedAssertion>
+    <xenc:EncryptedData Type="http://www.w3.org/2001/04/xmlenc#Element">
+      <xenc:EncryptionMethod Algorithm="http://www.w3.org/2009/xmlenc11#aes256-gcm"/>
+      <xenc:CipherData>
+        <xenc:CipherValue>c3ludGhldGljLWNpcGhlcnRleHQ=</xenc:CipherValue>
+      </xenc:CipherData>
+    </xenc:EncryptedData>
+  </saml:EncryptedAssertion>
+  <saml:EncryptedAssertion>
+    <xenc:EncryptedData>
+      <xenc:CipherData>
+        <xenc:CipherValue>c2Vjb25kLWNpcGhlcnRleHQ=</xenc:CipherValue>
+      </xenc:CipherData>
+    </xenc:EncryptedData>
+  </saml:EncryptedAssertion>
+</samlp:Response>
+`);
+    expect(result).not.toBeInstanceOf(Error);
+    if (result instanceof Error) return;
+
+    expect(result.encryptedAssertionCount).toBe(2);
+  });
+
+  it("does not warn about EncryptedAssertion as an unhandled key", () => {
+    const warnSpy = vi.spyOn(console, "warn");
+
+    parseSamlpResponseXml(encryptedResponseXml);
+
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("Response"),
+      expect.arrayContaining(["EncryptedAssertion"]),
+    );
+    warnSpy.mockRestore();
+  });
+
+  it("sets the count to 0 when the Response has no EncryptedAssertion", () => {
+    const result = parseSamlpResponseXml(`
+<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+  ID="_resp789" Version="2.0" IssueInstant="2026-01-01T00:00:05Z">
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+  </samlp:Status>
+</samlp:Response>
+`);
+    expect(result).not.toBeInstanceOf(Error);
+    if (result instanceof Error) return;
+
+    expect(result.encryptedAssertionCount).toBe(0);
+  });
+});
+
 describe("parseSamlpResponseXml with StatusMessage and StatusDetail", () => {
   function makeResponseXml(statusChildren: string): string {
     return `

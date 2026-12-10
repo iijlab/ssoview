@@ -47,10 +47,15 @@ export function buildSessionData(
       ? authnRequest.$protocolBinding
       : "N/A";
 
+  const missingAssertionText =
+    response && !(response instanceof Error) && 0 < response.encryptedAssertionCount
+      ? "Encrypted (decryption not supported)"
+      : "N/A";
+
   const userId = (() => {
     if (!response || response instanceof Error) return "N/A";
     const assertions = response.assertions;
-    if (!assertions || assertions instanceof Error) return "N/A";
+    if (!assertions || assertions instanceof Error) return missingAssertionText;
     const assertion = assertions[0];
     if (!assertion || assertion instanceof Error) return "N/A";
     const subject = assertion.subject;
@@ -64,7 +69,7 @@ export function buildSessionData(
   const authenticationMethod = (() => {
     if (!response || response instanceof Error) return "N/A";
     const assertions = response.assertions;
-    if (!assertions || assertions instanceof Error) return "N/A";
+    if (!assertions || assertions instanceof Error) return missingAssertionText;
     const assertion = assertions[0];
     if (!assertion || assertion instanceof Error) return "N/A";
     const authnStatements = assertion.authnStatements;
@@ -399,6 +404,11 @@ export function buildResponseDetails(rawXml: string): SamlMessageDetails | undef
           name: "Issuer",
           value: unwrap(unwrap(parsed.issuer)?.$$content) ?? "",
           description: "IdP entity ID",
+        },
+        {
+          name: "EncryptedAssertion",
+          value: 0 < parsed.encryptedAssertionCount ? String(parsed.encryptedAssertionCount) : "",
+          description: "Number of encrypted assertions (decryption not supported)",
         },
       ].filter((f) => f.value !== ""),
     },

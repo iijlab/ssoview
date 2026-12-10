@@ -49,6 +49,29 @@ const sampleAuthnRequestXml = `
 </samlp:AuthnRequest>
 `.trim();
 
+const encryptedResponseXml = `
+<samlp:Response
+  xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+  xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+  xmlns:xenc="http://www.w3.org/2001/04/xmlenc#"
+  ID="_resp456"
+  Version="2.0"
+  IssueInstant="2026-01-01T00:00:05Z">
+  <saml:Issuer>https://idp.example.org</saml:Issuer>
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+  </samlp:Status>
+  <saml:EncryptedAssertion>
+    <xenc:EncryptedData Type="http://www.w3.org/2001/04/xmlenc#Element">
+      <xenc:EncryptionMethod Algorithm="http://www.w3.org/2009/xmlenc11#aes256-gcm"/>
+      <xenc:CipherData>
+        <xenc:CipherValue>c3ludGhldGljLWNpcGhlcnRleHQ=</xenc:CipherValue>
+      </xenc:CipherData>
+    </xenc:EncryptedData>
+  </saml:EncryptedAssertion>
+</samlp:Response>
+`.trim();
+
 const sampleResponseXml = `
 <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
                 xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
@@ -191,6 +214,41 @@ describe("buildSessionData", () => {
     expect(result.authenticationMethod).toBe(
       "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport",
     );
+  });
+
+  it("shows that the assertion is encrypted when the Response has only EncryptedAssertion", () => {
+    const result = buildSessionData(makeSsoFlow(), undefined, encryptedResponseXml);
+
+    expect(result.userId).toBe("Encrypted (decryption not supported)");
+    expect(result.authenticationMethod).toBe("Encrypted (decryption not supported)");
+  });
+
+  it("uses the plain assertion when the Response also has EncryptedAssertion", () => {
+    const plainAssertion = sampleResponseXml.match(/<saml:Assertion[\s\S]*<\/saml:Assertion>/)![0];
+    const result = buildSessionData(
+      makeSsoFlow(),
+      undefined,
+      encryptedResponseXml.replace("</samlp:Response>", `${plainAssertion}</samlp:Response>`),
+    );
+
+    expect(result.userId).toBe("3f7b3dcf-1674-4ecd-92c8-1544f346baf8");
+    expect(result.authenticationMethod).toBe(
+      "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport",
+    );
+  });
+
+  it("falls back to N/A when the Response has no assertion at all", () => {
+    const result = buildSessionData(
+      makeSsoFlow(),
+      undefined,
+      encryptedResponseXml.replace(
+        /<saml:EncryptedAssertion>[\s\S]*<\/saml:EncryptedAssertion>/,
+        "",
+      ),
+    );
+
+    expect(result.userId).toBe("N/A");
+    expect(result.authenticationMethod).toBe("N/A");
   });
 
   it("always sets samlProfile to fixed value", () => {
@@ -443,6 +501,20 @@ describe("buildResponseDetails", () => {
     expect(findField(section, "Destination")).toBe("https://sp.example.com/SAML2/SSO/POST");
     expect(findField(section, "InResponseTo")).toBe("identifier_1");
     expect(findField(section, "Issuer")).toBe("https://idp.example.org/SAML2");
+  });
+
+  it("shows the EncryptedAssertion count in the Response section", () => {
+    const result = buildResponseDetails(encryptedResponseXml);
+    const section = findSection(result?.sections, "Response");
+
+    expect(findField(section, "EncryptedAssertion")).toBe("1");
+  });
+
+  it("omits the EncryptedAssertion field when the Response has none", () => {
+    const result = buildResponseDetails(sampleResponseXml);
+    const section = findSection(result?.sections, "Response");
+
+    expect(findField(section, "EncryptedAssertion")).toBeUndefined();
   });
 
   it("builds Status section", () => {
