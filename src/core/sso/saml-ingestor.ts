@@ -11,6 +11,7 @@ import {
 } from "@/core/http/http-message.ts";
 import { deleteHttpMessages, saveHttpMessage } from "@/core/http/http-message-repository.ts";
 import { recordSamlLog } from "@/core/sso/saml-log-recorder.ts";
+import { findSsoTraceByCorrelationKey } from "@/core/sso/sso-trace-repository.ts";
 import {
   detectSamlSignalFromHttpRequest,
   detectSamlSignalFromHttpResponse,
@@ -49,20 +50,20 @@ export async function ingestHttpResponseForSaml(
 
   const samlSignal = await detectSamlSignalFromHttpResponse(httpResponse, pairedHttpRequest);
   if (samlSignal instanceof Error) {
-    return samlSignal;
-  } else if (!samlSignal) {
-    // The response is not saved, so keep the request only if it carries a SAML signal itself
-    const shouldKeep = await detectSamlSignalFromHttpRequest(pairedHttpRequest);
-    if (shouldKeep instanceof Error) {
-      return shouldKeep;
-    } else if (!shouldKeep) {
-      const deleteError = await deleteHttpMessages([pairedHttpRequest]);
-      if (deleteError) {
-        return deleteError;
-      }
+    const keptSsoTraceId = await keepHttpTransactionByRequestSamlSignal(
+      httpResponse,
+      pairedHttpRequest,
+      { deleteUnsignaledRequest: false },
+    );
+    if (keptSsoTraceId instanceof Error) {
+      return keptSsoTraceId;
     }
 
-    return undefined;
+    return samlSignal;
+  } else if (!samlSignal) {
+    return await keepHttpTransactionByRequestSamlSignal(httpResponse, pairedHttpRequest, {
+      deleteUnsignaledRequest: true,
+    });
   }
 
   const saveError = await saveHttpMessage(httpResponse);
@@ -81,4 +82,38 @@ export async function ingestHttpResponseForSaml(
   }
 
   return ssoTrace.id;
+}
+
+async function keepHttpTransactionByRequestSamlSignal(
+  httpResponse: HttpResponse,
+  pairedHttpRequest: HttpRequest,
+  { deleteUnsignaledRequest }: { deleteUnsignaledRequest: boolean },
+): Promise<string | undefined | Error> {
+  const samlSignal = await detectSamlSignalFromHttpRequest(pairedHttpRequest);
+  if (samlSignal instanceof Error) {
+    return samlSignal;
+  } else if (!samlSignal) {
+    if (deleteUnsignaledRequest) {
+      const deleteError = await deleteHttpMessages([pairedHttpRequest]);
+      if (deleteError) {
+        return deleteError;
+      }
+    }
+    return undefined;
+  }
+
+  const saveError = await saveHttpMessage(httpResponse);
+  if (saveError) {
+    return saveError;
+  }
+
+  const ssoTrace = await findSsoTraceByCorrelationKey(
+    pairedHttpRequest.tracingSessionId,
+    samlSignal.correlationKey,
+  );
+  if (ssoTrace instanceof Error) {
+    return ssoTrace;
+  }
+
+  return ssoTrace?.id;
 }

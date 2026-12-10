@@ -17,8 +17,21 @@ export async function saveHttpMessage(httpMessage: HttpMessage): Promise<void | 
 }
 
 export async function findHttpMessagesByIds(ids: string[]): Promise<HttpMessage[] | Error> {
+  if (ids.length === 0) {
+    return [];
+  }
   const idSet = new Set(ids);
   return await findHttpMessagesBy((k) => idSet.has(k.id));
+}
+
+export async function findHttpMessagesByHttpTransactionIds(
+  tracingSessionId: string,
+  httpTransactionIds: string[],
+): Promise<HttpMessage[] | Error> {
+  const httpTransactionIdSet = new Set(httpTransactionIds);
+  return await findHttpMessagesBy(
+    (k) => k.tracingSessionId === tracingSessionId && httpTransactionIdSet.has(k.httpTransactionId),
+  );
 }
 
 export async function findHttpRequestByFetchRequestId(
@@ -78,6 +91,7 @@ const httpMessageKind = "http";
 type HttpMessageKeyFields = {
   id: string;
   kind: typeof httpMessageKind;
+  httpTransactionId: string;
   tracingSessionId: string;
   tabId?: number;
   fetchRequestId?: string;
@@ -89,6 +103,7 @@ function isHttpMessageKeyFields(u: unknown): u is HttpMessageKeyFields {
     isObject(u) &&
     typeof u.id === "string" &&
     u.kind === httpMessageKind &&
+    typeof u.httpTransactionId === "string" &&
     typeof u.tracingSessionId === "string" &&
     (!("tabId" in u) || typeof u.tabId === "number") &&
     (!("fetchRequestId" in u) || typeof u.fetchRequestId === "string") &&
@@ -100,6 +115,7 @@ function toHttpMessageKey(httpMessage: HttpMessage): string {
   return JSON.stringify({ ...httpMessage, kind: httpMessageKind }, [
     "id",
     "kind",
+    "httpTransactionId",
     "tracingSessionId",
     "tabId",
     "fetchRequestId",

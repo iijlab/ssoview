@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newHttpArchive, toHttpArchiveJson } from "@/core/http/http-archive.ts";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
-import { getHttpMessagesBySsoTraceId } from "@/core/sso/sso-trace-query.ts";
+import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
 import { exportSsoFlow } from "./export-sso-flow.ts";
 
@@ -17,7 +17,7 @@ vi.mock("@/core/http/http-archive.ts", () => ({
 }));
 
 vi.mock("@/core/sso/sso-trace-query.ts", () => ({
-  getHttpMessagesBySsoTraceId: vi.fn(),
+  getHttpMessagesBySsoTrace: vi.fn(),
 }));
 
 vi.mock("@/core/sso/sso-trace-repository.ts", () => ({
@@ -39,15 +39,15 @@ describe("exportSsoFlow", () => {
   it("returns HTTP archive JSON on success", async () => {
     const httpMessages = [{} as HttpMessage];
     vi.mocked(findSsoTraceById).mockResolvedValue(ssoTrace);
-    vi.mocked(getHttpMessagesBySsoTraceId).mockResolvedValue(httpMessages);
-    const httpArchive = { version: 1, httpMessages };
+    vi.mocked(getHttpMessagesBySsoTrace).mockResolvedValue(httpMessages);
+    const httpArchive = { version: 2, httpMessages };
     vi.mocked(newHttpArchive).mockReturnValue(httpArchive);
     vi.mocked(toHttpArchiveJson).mockReturnValue('{"log":{}}');
 
     const result = await exportSsoFlow("sso-trace-1");
 
     expect(findSsoTraceById).toHaveBeenCalledWith("sso-trace-1");
-    expect(getHttpMessagesBySsoTraceId).toHaveBeenCalledWith("sso-trace-1");
+    expect(getHttpMessagesBySsoTrace).toHaveBeenCalledWith(ssoTrace);
     expect(newHttpArchive).toHaveBeenCalledWith(httpMessages);
     expect(toHttpArchiveJson).toHaveBeenCalledWith(httpArchive);
     expect(result).toBe('{"log":{}}');
@@ -60,7 +60,7 @@ describe("exportSsoFlow", () => {
     const result = await exportSsoFlow("sso-trace-1");
 
     expect(result).toBe(error);
-    expect(getHttpMessagesBySsoTraceId).not.toHaveBeenCalled();
+    expect(getHttpMessagesBySsoTrace).not.toHaveBeenCalled();
   });
 
   it("returns Error when no SSO trace has the ID", async () => {
@@ -69,13 +69,13 @@ describe("exportSsoFlow", () => {
     const result = await exportSsoFlow("sso-trace-1");
 
     expect(result).toBeInstanceOf(Error);
-    expect(getHttpMessagesBySsoTraceId).not.toHaveBeenCalled();
+    expect(getHttpMessagesBySsoTrace).not.toHaveBeenCalled();
   });
 
-  it("returns Error when getHttpMessagesBySsoTraceId fails", async () => {
+  it("returns Error when getHttpMessagesBySsoTrace fails", async () => {
     vi.mocked(findSsoTraceById).mockResolvedValue(ssoTrace);
     const error = new Error("error");
-    vi.mocked(getHttpMessagesBySsoTraceId).mockResolvedValue(error);
+    vi.mocked(getHttpMessagesBySsoTrace).mockResolvedValue(error);
 
     const result = await exportSsoFlow("sso-trace-1");
 

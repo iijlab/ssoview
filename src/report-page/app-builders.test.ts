@@ -21,6 +21,7 @@ function makeHttpMessage(id: string): HttpMessage {
   return {
     id,
     observedAt: "2026-01-01T00:00:00Z",
+    httpTransactionId: `tx-${id}`,
     type: "Request",
     tracingSessionId: "tracing-session-1",
     tabId: 1,

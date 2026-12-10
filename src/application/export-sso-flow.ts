@@ -8,7 +8,7 @@ import {
   newHttpArchive,
   toHttpArchiveJson,
 } from "@/core/http/http-archive.ts";
-import { getHttpMessagesBySsoTraceId } from "@/core/sso/sso-trace-query.ts";
+import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
 
 /**
@@ -25,7 +25,7 @@ export async function exportSsoFlow(ssoTraceId: string): Promise<HttpArchiveJson
     return new Error("SSO trace not found");
   }
 
-  const httpMessages = await getHttpMessagesBySsoTraceId(ssoTrace.id);
+  const httpMessages = await getHttpMessagesBySsoTrace(ssoTrace);
   if (httpMessages instanceof Error) {
     return httpMessages;
   }

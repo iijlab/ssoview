@@ -10,7 +10,7 @@ import { isObject } from "@/shared/type-guard.ts";
 
 export type HttpArchiveJson = string;
 
-const ARCHIVE_FORMAT_VERSION = 1;
+const ARCHIVE_FORMAT_VERSION = 2;
 
 export type HttpArchive = {
   version: number;
@@ -18,7 +18,12 @@ export type HttpArchive = {
 };
 
 function isHttpArchive(u: unknown): u is HttpArchive {
-  return isObject(u) && Array.isArray(u.httpMessages) && u.httpMessages.every(isHttpMessage);
+  return (
+    isObject(u) &&
+    u.version === ARCHIVE_FORMAT_VERSION &&
+    Array.isArray(u.httpMessages) &&
+    u.httpMessages.every(isHttpMessage)
+  );
 }
 
 export function newHttpArchive(httpMessages: HttpMessage[]): HttpArchive {
@@ -39,8 +44,17 @@ export function parseHttpArchiveJson(httpArchiveJson: HttpArchiveJson): HttpArch
       return new Error("Invalid HTTP archive");
     }
 
+    if (hasDuplicateHttpTransactionSide(httpArchive.httpMessages)) {
+      return new Error("HTTP archive has two messages on the same side of a transaction");
+    }
+
     return httpArchive;
   } catch (err) {
     return new Error("Failed to parse HTTP archive", { cause: err });
   }
+}
+
+function hasDuplicateHttpTransactionSide(httpMessages: HttpMessage[]): boolean {
+  const sides = new Set(httpMessages.map((m) => `${m.type} ${m.httpTransactionId}`));
+  return sides.size < httpMessages.length;
 }

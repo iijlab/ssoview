@@ -73,6 +73,7 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
   // Step 1: User -> SP
   const httpRequest1 = {
     id: "msg-001",
+    httpTransactionId: "tx-001",
     type: "Request" as const,
     observedAt: "2004-12-05T09:21:58.000Z",
     tracingSessionId: sampleTracingSessionId,
@@ -87,6 +88,7 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
   // Step 2: SP -> User
   const httpResponse2 = {
     id: "msg-002",
+    httpTransactionId: "tx-001",
     type: "Response" as const,
     observedAt: "2004-12-05T09:21:59.000Z",
     tracingSessionId: sampleTracingSessionId,
@@ -101,12 +103,12 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
       { name: "Location", value: idpSsoUrl },
     ],
     body: undefined,
-    pairedHttpRequestId: httpRequest1.id,
   } satisfies HttpMessage;
 
   // Step 3: User -> IdP
   const httpRequest3 = {
     id: "msg-003",
+    httpTransactionId: "tx-002",
     type: "Request" as const,
     observedAt: "2004-12-05T09:21:59.200Z",
     tracingSessionId: sampleTracingSessionId,
@@ -121,6 +123,7 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
   // Step 4: IdP -> User
   const httpResponse4 = {
     id: "msg-004",
+    httpTransactionId: "tx-002",
     type: "Response" as const,
     observedAt: "2004-12-05T09:22:05.000Z",
     tracingSessionId: sampleTracingSessionId,
@@ -145,12 +148,12 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
     <script>document.forms[0].submit();</script>
   </body>
 </html>`,
-    pairedHttpRequestId: httpRequest3.id,
   } satisfies HttpMessage;
 
   // Step 5: User -> SP
   const httpRequest5 = {
     id: "msg-005",
+    httpTransactionId: "tx-003",
     type: "Request" as const,
     observedAt: "2004-12-05T09:22:05.100Z",
     tracingSessionId: sampleTracingSessionId,
@@ -169,6 +172,7 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
   const isSuccess = sample !== "failure" && sample !== "unknown";
   const httpResponse6 = {
     id: "msg-006",
+    httpTransactionId: "tx-003",
     type: "Response" as const,
     observedAt: "2004-12-05T09:22:05.500Z",
     tracingSessionId: sampleTracingSessionId,
@@ -192,7 +196,6 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
   <head><title>Error</title></head>
   <body><p>Authentication failed</p></body>
 </html>`,
-    pairedHttpRequestId: httpRequest5.id,
   } satisfies HttpMessage;
 
   return [httpRequest1, httpResponse2, httpRequest3, httpResponse4, httpRequest5, httpResponse6];
@@ -253,7 +256,7 @@ async function detectSampleSamlSignals(httpMessages: HttpMessage[]): Promise<Sam
   for (const httpMessage of httpMessages) {
     const pairedHttpRequest =
       httpMessage.type === "Response"
-        ? findPairedHttpRequest(httpMessage.pairedHttpRequestId, httpMessages)
+        ? getPairedHttpRequest(httpMessage.httpTransactionId, httpMessages)
         : undefined;
 
     const samlSignal = await detectSamlSignal(httpMessage, pairedHttpRequest);
@@ -283,12 +286,13 @@ async function detectSamlSignal(
   }
 }
 
-function findPairedHttpRequest(
-  pairedHttpRequestId: string,
+function getPairedHttpRequest(
+  httpTransactionId: string,
   httpMessages: HttpMessage[],
 ): HttpRequest | undefined {
-  const pairedHttpRequest = httpMessages.find((m) => m.id === pairedHttpRequestId);
-  return pairedHttpRequest?.type === "Request" ? pairedHttpRequest : undefined;
+  return httpMessages.find(
+    (m): m is HttpRequest => m.type === "Request" && m.httpTransactionId === httpTransactionId,
+  );
 }
 
 function pushSamlLog(samlLogs: SamlLog[], samlSignal: SamlSignal, httpMessage: HttpMessage): void {

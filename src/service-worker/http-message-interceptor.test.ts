@@ -33,6 +33,7 @@ const sendCommand = vi.fn();
 
 const savedHttpRequest = {
   id: "msg-1",
+  httpTransactionId: "tx-1",
   tracingSessionId: "tracing-session-1",
   type: "Request",
   tabId: 1,
@@ -191,7 +192,7 @@ describe("registerHttpInterceptionHandlers", () => {
     );
     const [, httpResponse, pairedHttpRequest] = onHttpResponseIntercepted.mock.calls[0]!;
     expect(pairedHttpRequest).toBe(savedHttpRequest);
-    expect(httpResponse.pairedHttpRequestId).toBe("msg-1");
+    expect(httpResponse.httpTransactionId).toBe(savedHttpRequest.httpTransactionId);
   });
 
   it("skips the response but continues it when no paired request is saved", async () => {

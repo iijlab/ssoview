@@ -12,6 +12,7 @@ import {
   detectSamlSignalFromHttpResponse,
 } from "@/core/sso/saml-signal-detector.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
+import { findSsoTraceByCorrelationKey } from "@/core/sso/sso-trace-repository.ts";
 import { ingestHttpRequestForSaml, ingestHttpResponseForSaml } from "./saml-ingestor.ts";
 
 vi.mock("@/core/sso/saml-signal-detector.ts", () => ({
@@ -28,6 +29,10 @@ vi.mock("@/core/sso/saml-log-recorder.ts", () => ({
   recordSamlLog: vi.fn(),
 }));
 
+vi.mock("@/core/sso/sso-trace-repository.ts", () => ({
+  findSsoTraceByCorrelationKey: vi.fn(),
+}));
+
 beforeEach(() => {
   vi.resetAllMocks();
 });
@@ -40,6 +45,7 @@ function makeRequest(overrides: Record<string, unknown> = {}): HttpRequest {
   return {
     observedAt: "2026-01-01T00:00:00Z",
     type: "Request",
+    httpTransactionId: "tx-1",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
     fetchRequestId: "req-1",
@@ -55,6 +61,7 @@ function makeResponse(overrides: Record<string, unknown> = {}): HttpResponse {
   return {
     observedAt: "2026-01-01T00:00:00Z",
     type: "Response",
+    httpTransactionId: "tx-1",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
     fetchRequestId: "req-1",
@@ -148,7 +155,7 @@ describe("ingestHttpRequestForSaml", () => {
 describe("ingestHttpResponseForSaml", () => {
   it("saves the response and records the log with the paired request", async () => {
     const pairedRequest = makeRequest({ id: "msg-1" });
-    const response = makeResponse({ id: "msg-2", pairedHttpRequestId: "msg-1" });
+    const response = makeResponse({ id: "msg-2" });
     vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue({
       type: "IncomingSamlAuthnRequest",
       correlationKey: "correlation-key-1",
@@ -186,19 +193,64 @@ describe("ingestHttpResponseForSaml", () => {
     expect(deleteHttpMessages).toHaveBeenCalledExactlyOnceWith([pairedRequest]);
   });
 
-  it("keeps the paired request when the request itself is a step", async () => {
+  it("saves the response, keeps the request, and returns the request's SSO trace ID when only the request is a step", async () => {
     const pairedRequest = makeRequest();
-    const response = makeResponse();
+    const response = makeResponse({ statusCode: 400 });
     vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue(undefined);
     vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
       type: "OutgoingSamlAuthnRequest",
       correlationKey: "correlation-key-1",
     });
+    vi.mocked(saveHttpMessage).mockResolvedValue(undefined);
+    vi.mocked(findSsoTraceByCorrelationKey).mockResolvedValue({ id: "sso-trace-1" } as SsoTrace);
 
     const result = await ingestHttpResponseForSaml(response, pairedRequest);
 
-    expect(result).toBeUndefined();
+    expect(result).toBe("sso-trace-1");
+    expect(saveHttpMessage).toHaveBeenCalledExactlyOnceWith(response);
+    expect(findSsoTraceByCorrelationKey).toHaveBeenCalledExactlyOnceWith(
+      "tracing-session-1",
+      "correlation-key-1",
+    );
+    expect(recordSamlLog).not.toHaveBeenCalled();
     expect(deleteHttpMessages).not.toHaveBeenCalled();
+  });
+
+  it("returns undefined when the SSO trace of a request step is not found", async () => {
+    vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue(undefined);
+    vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
+      type: "OutgoingSamlAuthnRequest",
+      correlationKey: "correlation-key-1",
+    });
+    vi.mocked(saveHttpMessage).mockResolvedValue(undefined);
+    vi.mocked(findSsoTraceByCorrelationKey).mockResolvedValue(undefined);
+
+    expect(await ingestHttpResponseForSaml(makeResponse(), makeRequest())).toBeUndefined();
+  });
+
+  it("returns Error when finding the SSO trace of a request step fails", async () => {
+    const error = new Error("error");
+    vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue(undefined);
+    vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
+      type: "OutgoingSamlAuthnRequest",
+      correlationKey: "correlation-key-1",
+    });
+    vi.mocked(saveHttpMessage).mockResolvedValue(undefined);
+    vi.mocked(findSsoTraceByCorrelationKey).mockResolvedValue(error);
+
+    expect(await ingestHttpResponseForSaml(makeResponse(), makeRequest())).toBe(error);
+  });
+
+  it("returns Error when saving the response of a request step fails", async () => {
+    const error = new Error("error");
+    vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue(undefined);
+    vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
+      type: "OutgoingSamlAuthnRequest",
+      correlationKey: "correlation-key-1",
+    });
+    vi.mocked(saveHttpMessage).mockResolvedValue(error);
+
+    expect(await ingestHttpResponseForSaml(makeResponse(), makeRequest())).toBe(error);
   });
 
   it("returns Error when deleting the unreferenced request fails", async () => {
@@ -214,7 +266,7 @@ describe("ingestHttpResponseForSaml", () => {
     expect(result).toBe(error);
   });
 
-  it("returns Error when detection fails", async () => {
+  it("returns Error and keeps the request when detection fails", async () => {
     const pairedRequest = makeRequest();
     const response = makeResponse();
     const error = new Error("error");
@@ -225,6 +277,24 @@ describe("ingestHttpResponseForSaml", () => {
     expect(result).toBe(error);
     expect(saveHttpMessage).not.toHaveBeenCalled();
     expect(deleteHttpMessages).not.toHaveBeenCalled();
+  });
+
+  it("returns Error and saves the response of a request step when detection fails", async () => {
+    const pairedRequest = makeRequest();
+    const response = makeResponse();
+    const error = new Error("error");
+    vi.mocked(detectSamlSignalFromHttpResponse).mockResolvedValue(error);
+    vi.mocked(detectSamlSignalFromHttpRequest).mockResolvedValue({
+      type: "OutgoingSamlAuthnRequest",
+      correlationKey: "correlation-key-1",
+    });
+    vi.mocked(findSsoTraceByCorrelationKey).mockResolvedValue({ id: "sso-trace-1" } as SsoTrace);
+
+    const result = await ingestHttpResponseForSaml(response, pairedRequest);
+
+    expect(result).toBe(error);
+    expect(saveHttpMessage).toHaveBeenCalledExactlyOnceWith(response);
+    expect(recordSamlLog).not.toHaveBeenCalled();
   });
 
   it("returns Error when saving the response fails", async () => {

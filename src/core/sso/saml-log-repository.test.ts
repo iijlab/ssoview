@@ -14,6 +14,7 @@ import {
 import {
   deleteSamlLogsBySsoTraceId,
   findSamlLogsBySsoTraceId,
+  findSamlLogsBySsoTraceIds,
   saveSamlLog,
 } from "./saml-log-repository.ts";
 
@@ -104,6 +105,25 @@ describe("findSamlLogsBySsoTraceId", () => {
     vi.mocked(getAllSessionStorageKeys).mockResolvedValue(error);
 
     expect(await findSamlLogsBySsoTraceId("sso-trace-1")).toBe(error);
+  });
+});
+
+describe("findSamlLogsBySsoTraceIds", () => {
+  it("returns the logs of any of the SSO traces in id order", async () => {
+    await saveSamlLog(makeSamlLog({ id: "saml-log-3", ssoTraceId: "sso-trace-2" }));
+    await saveSamlLog(makeSamlLog({ id: "saml-log-1", ssoTraceId: "sso-trace-1" }));
+    await saveSamlLog(makeSamlLog({ id: "saml-log-2", ssoTraceId: "sso-trace-3" }));
+
+    const result = await findSamlLogsBySsoTraceIds(["sso-trace-1", "sso-trace-2"]);
+
+    expect(result).not.toBeInstanceOf(Error);
+    expect((result as SamlLog[]).map((l) => l.id)).toEqual(["saml-log-1", "saml-log-3"]);
+  });
+
+  it("returns no logs for no SSO traces", async () => {
+    await saveSamlLog(makeSamlLog({ id: "saml-log-1", ssoTraceId: "sso-trace-1" }));
+
+    expect(await findSamlLogsBySsoTraceIds([])).toEqual([]);
   });
 });
 

@@ -4,34 +4,28 @@
  */
 
 import { type HttpMessage } from "@/core/http/http-message.ts";
-import { findHttpMessagesByIds } from "@/core/http/http-message-repository.ts";
+import {
+  findHttpMessagesByHttpTransactionIds,
+  findHttpMessagesByIds,
+} from "@/core/http/http-message-repository.ts";
 import { findSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
+import { type SsoTrace } from "@/core/sso/sso-trace.ts";
 
-export async function getHttpMessagesBySsoTraceId(
-  ssoTraceId: string,
+export async function getHttpMessagesBySsoTrace(
+  ssoTrace: SsoTrace,
 ): Promise<HttpMessage[] | Error> {
-  const samlLogs = await findSamlLogsBySsoTraceId(ssoTraceId);
+  const samlLogs = await findSamlLogsBySsoTraceId(ssoTrace.id);
   if (samlLogs instanceof Error) {
     return samlLogs;
   }
 
-  const httpMessages = await findHttpMessagesByIds(samlLogs.map((l) => l.httpMessageId));
-  if (httpMessages instanceof Error) {
-    return httpMessages;
+  const referencedHttpMessages = await findHttpMessagesByIds(samlLogs.map((l) => l.httpMessageId));
+  if (referencedHttpMessages instanceof Error) {
+    return referencedHttpMessages;
   }
 
-  const httpMessageIds = new Set(httpMessages.map((m) => m.id));
-
-  const pairedHttpRequestIds = httpMessages.flatMap((m) =>
-    m.type === "Response" && !httpMessageIds.has(m.pairedHttpRequestId)
-      ? [m.pairedHttpRequestId]
-      : [],
+  return await findHttpMessagesByHttpTransactionIds(
+    ssoTrace.tracingSessionId,
+    referencedHttpMessages.map((m) => m.httpTransactionId),
   );
-
-  const pairedHttpRequests = await findHttpMessagesByIds(pairedHttpRequestIds);
-  if (pairedHttpRequests instanceof Error) {
-    return pairedHttpRequests;
-  }
-
-  return [...httpMessages, ...pairedHttpRequests].toSorted((a, b) => (a.id < b.id ? -1 : 1));
 }

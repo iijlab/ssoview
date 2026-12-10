@@ -10,7 +10,7 @@ import {
   extractSamlpAuthnRequestXml,
   extractSamlpResponseXml,
 } from "@/core/sso/saml-signal-detector.ts";
-import { getHttpMessagesBySsoTraceId } from "@/core/sso/sso-trace-query.ts";
+import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
 import { getTracingSession } from "@/core/tracing/tracing-session-query.ts";
 import { type FlowData } from "@/report-page/common/types.ts";
@@ -45,7 +45,7 @@ export async function loadFlowData(ssoTraceId: string | null): Promise<FlowData 
     return samlLogs;
   }
 
-  const httpMessages = await getHttpMessagesBySsoTraceId(ssoTrace.id);
+  const httpMessages = await getHttpMessagesBySsoTrace(ssoTrace);
   if (httpMessages instanceof Error) {
     return httpMessages;
   }

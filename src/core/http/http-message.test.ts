@@ -21,6 +21,7 @@ import {
 function makeRequest(overrides: Record<string, unknown> = {}): HttpRequest {
   return {
     id: "msg-1",
+    httpTransactionId: "tx-1",
     observedAt: "2026-01-01T00:00:00Z",
     type: "Request",
     tracingSessionId: "tracing-session-1",
@@ -57,6 +58,7 @@ function makeRequestPausedEvent(
 describe("isHttpMessage", () => {
   const validHttpRequest = {
     id: "msg-123",
+    httpTransactionId: "tx-123",
     observedAt: "2026-01-01T00:00:00Z",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
@@ -70,6 +72,7 @@ describe("isHttpMessage", () => {
 
   const validHttpResponse = {
     id: "msg-124",
+    httpTransactionId: "tx-123",
     observedAt: "2026-01-01T00:00:00Z",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
@@ -80,7 +83,6 @@ describe("isHttpMessage", () => {
     type: "Response",
     statusCode: 200,
     body: "<html></html>",
-    pairedHttpRequestId: "msg-123",
   };
 
   it("returns true for valid HttpRequest", () => {
@@ -156,8 +158,13 @@ describe("isHttpMessage", () => {
     expect(isHttpMessage(msg)).toBe(false);
   });
 
-  it("returns false for Response without pairedHttpRequestId", () => {
-    const { pairedHttpRequestId, ...msg } = validHttpResponse;
+  it("returns false for Request without httpTransactionId", () => {
+    const { httpTransactionId, ...msg } = validHttpRequest;
+    expect(isHttpMessage(msg)).toBe(false);
+  });
+
+  it("returns false for Response without httpTransactionId", () => {
+    const { httpTransactionId, ...msg } = validHttpResponse;
     expect(isHttpMessage(msg)).toBe(false);
   });
 });
@@ -220,6 +227,16 @@ describe("newHttpRequest", () => {
 
     expect(first.id).not.toBe("");
     expect(first.id).not.toBe(second.id);
+  });
+
+  it("assigns a unique transaction ID", () => {
+    const requestPausedEvent = makeRequestPausedEvent();
+
+    const first = newHttpRequest("tracing-session-1", 1, requestPausedEvent);
+    const second = newHttpRequest("tracing-session-1", 1, requestPausedEvent);
+
+    expect(first.httpTransactionId).not.toBe("");
+    expect(first.httpTransactionId).not.toBe(second.httpTransactionId);
   });
 
   it("converts headers from an object to entries", () => {
@@ -360,8 +377,8 @@ describe("newHttpResponse", () => {
     expect(httpResponse.id).not.toBe(httpRequest.id);
   });
 
-  it("references the id of the given paired request", () => {
-    const httpRequest = makeRequest({ id: "msg-9" });
+  it("copies the transaction ID of the given paired request", () => {
+    const httpRequest = makeRequest({ httpTransactionId: "tx-9" });
 
     const httpResponse = newHttpResponse(
       "tracing-session-1",
@@ -372,7 +389,7 @@ describe("newHttpResponse", () => {
       httpRequest,
     );
 
-    expect(httpResponse.pairedHttpRequestId).toBe("msg-9");
+    expect(httpResponse.httpTransactionId).toBe("tx-9");
   });
 
   it("leaves the body undefined when the response body is not given", () => {

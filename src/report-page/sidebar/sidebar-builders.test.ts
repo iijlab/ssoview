@@ -17,6 +17,7 @@ afterEach(() => {
 
 const baseFields = {
   id: "msg-1",
+  httpTransactionId: "tx-1",
   observedAt: "2026-01-01T00:00:00Z",
   tracingSessionId: "tracing-session-1",
   tabId: 1,
