@@ -80,7 +80,7 @@ describe("deriveSsoFlowFromSamlLogs", () => {
     expect(result.idp).toBeUndefined();
   });
 
-  it("sets status to in_progress before step 6", () => {
+  it("sets status to in_progress before the AuthenticatedResourceResponse", () => {
     const result = deriveSsoFlowFromSamlLogs(
       ssoTrace,
       tracingSession,
@@ -95,7 +95,7 @@ describe("deriveSsoFlowFromSamlLogs", () => {
     expect(result).toMatchObject({ status: "in_progress" });
   });
 
-  it("sets status to succeeded when a step 6 log is present", () => {
+  it("sets status to succeeded when an AuthenticatedResourceResponse log is present", () => {
     const result = deriveSsoFlowFromSamlLogs(
       ssoTrace,
       tracingSession,
@@ -125,6 +125,49 @@ describe("deriveSsoFlowFromSamlLogs", () => {
     );
 
     expect(result).toMatchObject({ status: "failed" });
+  });
+
+  it("sets status to failed when only the OutgoingSamlResponse samlStatusCode is not Success", () => {
+    const result = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      [
+        makeSamlLog({
+          type: "OutgoingSamlResponse",
+          samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Responder",
+        }),
+        makeSamlLog({ type: "AuthenticatedResourceResponse" }),
+      ],
+      [],
+    );
+
+    expect(result).toMatchObject({ status: "failed" });
+  });
+
+  it("keeps endedAt at the failure when later logs follow", () => {
+    const result = deriveSsoFlowFromSamlLogs(
+      ssoTrace,
+      tracingSession,
+      [
+        makeSamlLog({
+          type: "IncomingSamlResponse",
+          samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Responder",
+          observedAt: "2026-01-01T00:00:04.000Z",
+        }),
+        makeSamlLog({
+          type: "OutgoingSamlResponse",
+          samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Responder",
+          observedAt: "2026-01-01T00:00:05.000Z",
+        }),
+        makeSamlLog({
+          type: "AuthenticatedResourceResponse",
+          observedAt: "2026-01-01T00:00:06.000Z",
+        }),
+      ],
+      [],
+    );
+
+    expect(result).toMatchObject({ status: "failed", endedAt: "2026-01-01T00:00:04.000Z" });
   });
 
   it("sets startedAt and endedAt from the observedAt", () => {
@@ -167,7 +210,7 @@ describe("deriveSsoFlowFromSamlLogs", () => {
     expect(result.endedAt).toBeUndefined();
   });
 
-  it("assigns the serverHostname to sp or idp by the step", () => {
+  it("assigns the serverHostname to sp or idp by the type", () => {
     const result = deriveSsoFlowFromSamlLogs(
       ssoTrace,
       tracingSession,
