@@ -3,9 +3,13 @@
  * @license BSD-3-Clause
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { buildHttpMessageDataRecord } from "./sidebar-builders.ts";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 //
 // Helpers
@@ -139,12 +143,13 @@ describe("buildHttpMessageDataRecord", () => {
     expect(result[1]!.description).toBe("200 OK");
   });
 
-  it("sets timestamp from observedAt", () => {
+  it("sets timestamp from observedAt in the viewer's time zone", () => {
+    vi.stubEnv("TZ", "Asia/Tokyo");
     const messages = { 0: makeRequest("https://sp.example.com/login") };
 
     const result = buildHttpMessageDataRecord(SP_HOST, IDP_HOST, messages);
 
-    expect(result[0]!.timestamp).toBe("2026-01-01T00:00:00Z");
+    expect(result[0]!.timestamp).toBe("2026-01-01 09:00:00.000");
   });
 
   it("warns and falls back to SP side for unexpected host", () => {
