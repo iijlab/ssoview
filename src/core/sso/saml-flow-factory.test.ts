@@ -28,6 +28,7 @@ function makeSamlLog(overrides: Partial<SamlLog>): SamlLog {
 
   if (base.type === "IncomingSamlResponse" || base.type === "OutgoingSamlResponse") {
     return {
+      hasInResponseTo: true,
       samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Success",
       ...base,
     } as SamlLog;
@@ -282,17 +283,6 @@ describe("deriveSsoFlowFromSamlLogs", () => {
     expect(ssoFlow.initiator).toBeUndefined();
   });
 
-  it("leaves the initiator unknown for an older Response log", () => {
-    const ssoFlow = deriveSsoFlowFromSamlLogs(
-      ssoTrace,
-      tracingSession,
-      [makeSamlLog({ type: "IncomingSamlResponse" })],
-      [],
-    );
-
-    expect(ssoFlow.initiator).toBeUndefined();
-  });
-
   it("sets action to the last log's action", () => {
     const result = deriveSsoFlowFromSamlLogs(
       ssoTrace,
@@ -504,8 +494,8 @@ describe("missing SAML logs", () => {
     makeSamlLog({ type: "UnauthenticatedResourceRequest" }),
     makeSamlLog({ type: "IncomingSamlAuthnRequest" }),
     makeSamlLog({ type: "OutgoingSamlAuthnRequest" }),
-    makeSamlLog({ type: "IncomingSamlResponse", hasInResponseTo: true }),
-    makeSamlLog({ type: "OutgoingSamlResponse", hasInResponseTo: true }),
+    makeSamlLog({ type: "IncomingSamlResponse" }),
+    makeSamlLog({ type: "OutgoingSamlResponse" }),
     makeSamlLog({ type: "AuthenticatedResourceResponse" }),
   ];
 

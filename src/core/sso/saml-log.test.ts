@@ -20,14 +20,25 @@ describe("isSamlLog", () => {
     };
   }
 
+  function makeResponseLogFields(type: string): Record<string, unknown> {
+    return {
+      ...makeSamlLogFields(),
+      type,
+      hasInResponseTo: true,
+      samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Success",
+    };
+  }
+
   it("returns true for valid SamlLog with required fields only", () => {
     expect(isSamlLog(makeSamlLogFields())).toBe(true);
   });
 
-  it("returns true for valid SamlLog with optional fields", () => {
-    const msg = { ...makeSamlLogFields(), samlStatusCode: "urn:...:Success" };
-    expect(isSamlLog(msg)).toBe(true);
-  });
+  it.each(["IncomingSamlResponse", "OutgoingSamlResponse"])(
+    "returns true for %s with hasInResponseTo and samlStatusCode",
+    (type) => {
+      expect(isSamlLog(makeResponseLogFields(type))).toBe(true);
+    },
+  );
 
   it("returns false for null", () => {
     expect(isSamlLog(null)).toBe(false);
@@ -63,31 +74,35 @@ describe("isSamlLog", () => {
     expect(isSamlLog({ ...makeSamlLogFields(), serverHostname: null })).toBe(false);
   });
 
-  it("accepts an older response log with a step and without hasInResponseTo", () => {
-    expect(
-      isSamlLog({
-        ...makeSamlLogFields(),
-        type: "IncomingSamlResponse",
-        step: 4,
-        samlStatusCode: "urn:...:Success",
-      }),
-    ).toBe(true);
-  });
+  it.each(["IncomingSamlResponse", "OutgoingSamlResponse"])(
+    "returns false for %s without hasInResponseTo",
+    (type) => {
+      const { hasInResponseTo: _, ...fields } = makeResponseLogFields(type);
+      expect(isSamlLog(fields)).toBe(false);
+    },
+  );
 
-  it("rejects a response log when hasInResponseTo is not a boolean", () => {
-    expect(
-      isSamlLog({
-        ...makeSamlLogFields(),
-        type: "IncomingSamlResponse",
-        samlStatusCode: "urn:...:Success",
-        hasInResponseTo: "true",
-      }),
-    ).toBe(false);
-  });
+  it.each(["IncomingSamlResponse", "OutgoingSamlResponse"])(
+    "returns false for %s when hasInResponseTo is not a boolean",
+    (type) => {
+      expect(isSamlLog({ ...makeResponseLogFields(type), hasInResponseTo: "true" })).toBe(false);
+    },
+  );
 
-  it("returns false when optional samlStatusCode is not a string", () => {
-    expect(isSamlLog({ ...makeSamlLogFields(), samlStatusCode: 200 })).toBe(false);
-  });
+  it.each(["IncomingSamlResponse", "OutgoingSamlResponse"])(
+    "returns false for %s without samlStatusCode",
+    (type) => {
+      const { samlStatusCode: _, ...fields } = makeResponseLogFields(type);
+      expect(isSamlLog(fields)).toBe(false);
+    },
+  );
+
+  it.each(["IncomingSamlResponse", "OutgoingSamlResponse"])(
+    "returns false for %s when samlStatusCode is not a string",
+    (type) => {
+      expect(isSamlLog({ ...makeResponseLogFields(type), samlStatusCode: 200 })).toBe(false);
+    },
+  );
 });
 
 describe("newSamlLog", () => {
@@ -194,7 +209,7 @@ describe("newSamlLog", () => {
     });
   });
 
-  it("creates an IncomingSamlResponse log with the response correlation flag and status code", () => {
+  it("creates an IncomingSamlResponse log with hasInResponseTo and the samlStatusCode", () => {
     const response = makeResponse({ url: "https://idp.example.org/sso" });
 
     const result = newSamlLog(
@@ -216,7 +231,7 @@ describe("newSamlLog", () => {
     });
   });
 
-  it("creates an OutgoingSamlResponse log with the response correlation flag and status code", () => {
+  it("creates an OutgoingSamlResponse log with hasInResponseTo and the samlStatusCode", () => {
     const request = makeRequest({ url: "https://sp.example.com/acs", method: "POST" });
 
     const result = newSamlLog(

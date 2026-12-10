@@ -40,13 +40,13 @@ export type OutgoingSamlAuthnRequest = SamlLogBase & {
 
 export type IncomingSamlResponse = SamlLogBase & {
   type: "IncomingSamlResponse";
-  hasInResponseTo?: boolean;
+  hasInResponseTo: boolean;
   samlStatusCode: string;
 };
 
 export type OutgoingSamlResponse = SamlLogBase & {
   type: "OutgoingSamlResponse";
-  hasInResponseTo?: boolean;
+  hasInResponseTo: boolean;
   samlStatusCode: string;
 };
 
@@ -62,8 +62,9 @@ export function isSamlLog(u: unknown): u is SamlLog {
     typeof u.httpMessageId === "string" &&
     typeof u.observedAt === "string" &&
     typeof u.serverHostname === "string" &&
-    (!("samlStatusCode" in u) || typeof u.samlStatusCode === "string") &&
-    (u.hasInResponseTo === undefined || typeof u.hasInResponseTo === "boolean")
+    (u.type !== "IncomingSamlResponse" && u.type !== "OutgoingSamlResponse"
+      ? true
+      : typeof u.hasInResponseTo === "boolean" && typeof u.samlStatusCode === "string")
   );
 }
 
