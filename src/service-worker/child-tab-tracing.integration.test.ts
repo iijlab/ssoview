@@ -185,7 +185,7 @@ describe("a tab opened from the traced tab", () => {
     expect(sw.terminatedTabIds).toEqual([]);
   });
 
-  it("handles paused HTTP requests in the child tab", async () => {
+  it("is traced as soon as it opens, so that its first request is paused", async () => {
     const sw = await setUpServiceWorker();
     await startTracingWithChild(sw);
 
