@@ -13,14 +13,15 @@ import {
 import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
 import { getTracingSession } from "@/core/tracing/tracing-session-query.ts";
-import { type FlowData } from "@/report-page/common/types.ts";
+import { type FlowData, type HttpMessageRecord } from "@/report-page/common/types.ts";
 
 export async function loadFlowData(ssoTraceId: string | null): Promise<FlowData | Error> {
   if (ssoTraceId === null) {
     // In development mode, fall back to sample data
     if (import.meta.env.MODE === "development") {
       const { buildSampleFlowData } = await import("@/report-page/dev/sample-flow.ts");
-      return buildSampleFlowData();
+      const sample = new URLSearchParams(window.location.search).get("sample");
+      return buildSampleFlowData(sample);
     } else {
       return new Error("Invalid URL params");
     }
@@ -56,13 +57,13 @@ export async function loadFlowData(ssoTraceId: string | null): Promise<FlowData 
 export function buildHttpMessageRecord(
   samlLogs: SamlLog[],
   httpMessages: HttpMessage[],
-): Record<number, HttpMessage> {
-  const httpMessageRecord: Record<number, HttpMessage> = {};
+): HttpMessageRecord {
+  const httpMessageRecord: HttpMessageRecord = {};
 
   for (const samlLog of samlLogs) {
-    if (samlLog.step in httpMessageRecord) {
-      console.info("Duplicate SAML step, keeping the last one:", {
-        step: samlLog.step,
+    if (samlLog.type in httpMessageRecord) {
+      console.info("Duplicate SAML log type, keeping the last one:", {
+        type: samlLog.type,
         traceId: samlLog.id,
       });
     }
@@ -70,22 +71,23 @@ export function buildHttpMessageRecord(
     const httpMessage = httpMessages.find((m) => m.id === samlLog.httpMessageId);
     if (httpMessage === undefined) {
       console.warn("No HTTP message for the SAML log:", {
-        step: samlLog.step,
+        type: samlLog.type,
         httpMessageId: samlLog.httpMessageId,
       });
       continue;
     }
 
-    httpMessageRecord[samlLog.step] = httpMessage;
+    httpMessageRecord[samlLog.type] = httpMessage;
   }
 
   return httpMessageRecord;
 }
 
 export async function getSamlAuthnRequestXml(
-  httpMessageRecord: Record<number, HttpMessage>,
+  httpMessageRecord: HttpMessageRecord,
 ): Promise<string | undefined> {
-  const httpMessage = httpMessageRecord[2] ?? httpMessageRecord[3];
+  const httpMessage =
+    httpMessageRecord.IncomingSamlAuthnRequest ?? httpMessageRecord.OutgoingSamlAuthnRequest;
   if (httpMessage === undefined) {
     return undefined;
   }
@@ -100,9 +102,10 @@ export async function getSamlAuthnRequestXml(
 }
 
 export async function getSamlResponseXml(
-  httpMessageRecord: Record<number, HttpMessage>,
+  httpMessageRecord: HttpMessageRecord,
 ): Promise<string | undefined> {
-  const httpMessage = httpMessageRecord[4] ?? httpMessageRecord[5];
+  const httpMessage =
+    httpMessageRecord.IncomingSamlResponse ?? httpMessageRecord.OutgoingSamlResponse;
   if (httpMessage === undefined) {
     return undefined;
   }

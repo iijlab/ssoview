@@ -5,7 +5,10 @@
 
 import { type HttpSectionId } from "@/report-page/common/types.ts";
 
+export const HTTP_ARROW_CONTENT_HEIGHT = 64;
+
 type HttpArrowProps = {
+  sectionId: HttpSectionId;
   sequenceNumber: number;
   timestamp: string;
   description: string;
@@ -18,6 +21,7 @@ type HttpArrowProps = {
 };
 
 export function HttpArrow({
+  sectionId,
   sequenceNumber,
   timestamp,
   description,
@@ -46,8 +50,14 @@ export function HttpArrow({
         : "fill-lime-500 stroke-lime-800 hover:fill-lime-400";
 
   return (
-    <div className="flex flex-col gap-1 pointer-events-none" style={{ width: containerWidth }}>
-      <div className="flex items-center gap-3" style={{ marginLeft: isRight ? startX : endX }}>
+    <div
+      className="flex flex-col justify-end gap-1 pointer-events-none"
+      style={{ width: containerWidth, height: HTTP_ARROW_CONTENT_HEIGHT }}
+    >
+      <div
+        className="flex shrink-0 items-center gap-3"
+        style={{ marginLeft: isRight ? startX : endX }}
+      >
         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-900 text-xs font-semibold text-white border-2 border-blue-400">
           {sequenceNumber}
         </div>
@@ -57,7 +67,12 @@ export function HttpArrow({
         </div>
       </div>
 
-      <svg width="100%" height={arrowheadWidth} viewBox={`0 0 ${containerWidth} ${arrowheadWidth}`}>
+      <svg
+        className="shrink-0"
+        width="100%"
+        height={arrowheadWidth}
+        viewBox={`0 0 ${containerWidth} ${arrowheadWidth}`}
+      >
         <path
           d={`
           M ${startX} ${lineTop}
@@ -71,7 +86,7 @@ export function HttpArrow({
         `}
           className={`cursor-pointer pointer-events-auto ${arrowColorClass}`}
           strokeWidth={isActive ? 3 : 2}
-          onClick={() => onClick?.(`http-${sequenceNumber}`)}
+          onClick={() => onClick?.(sectionId)}
         />
       </svg>
     </div>

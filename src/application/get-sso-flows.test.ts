@@ -44,7 +44,6 @@ function makeSamlLog(overrides: Partial<SamlLog>): SamlLog {
     observedAt: "2026-01-01T00:00:00.000Z",
     serverHostname: "sp.example.com",
     action: "test action",
-    step: 2,
     type: "IncomingSamlAuthnRequest",
     ...overrides,
   } as SamlLog;
@@ -98,13 +97,11 @@ describe("getSsoFlows", () => {
             makeSamlLog({
               id: "saml-log-1",
               ssoTraceId: "sso-trace-1",
-              step: 2,
               action: "first action",
             }),
             makeSamlLog({
               id: "saml-log-2",
               ssoTraceId: "sso-trace-1",
-              step: 3,
               action: "second action",
             }),
           ]
@@ -112,7 +109,6 @@ describe("getSsoFlows", () => {
             makeSamlLog({
               id: "saml-log-3",
               ssoTraceId: "sso-trace-2",
-              step: 2,
               action: "other action",
             }),
           ],

@@ -11,9 +11,11 @@ import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 export type ContentSectionId = SummarySectionId | SamlSectionId | HttpSectionId;
 export type SummarySectionId = "session-summary";
 export type SamlSectionId = "saml-request" | "saml-response";
-export type HttpSectionId = `http-${number}`;
+export type HttpSectionId = `http-${SamlLog["type"]}`;
 
 export type ArrowClickHandler = (sectionId: ContentSectionId) => void;
+
+export type HttpMessageRecord = Partial<Record<SamlLog["type"], HttpMessage>>;
 
 export type FlowData = {
   ssoTrace: SsoTrace;

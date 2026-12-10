@@ -349,9 +349,9 @@ async function detectIncomingSamlResponse(
     return responseXml;
   }
 
-  const correlationKey = extractCorrelationKeyFromSamlResponse(responseXml);
-  if (correlationKey instanceof Error) {
-    return correlationKey;
+  const ids = extractIdsFromSamlResponse(responseXml);
+  if (ids instanceof Error) {
+    return ids;
   }
 
   const samlStatusCode = extractStatusCodeFromSamlResponse(responseXml);
@@ -361,7 +361,8 @@ async function detectIncomingSamlResponse(
 
   return {
     type: "IncomingSamlResponse",
-    correlationKey,
+    correlationKey: ids.inResponseTo ?? ids.id,
+    hasInResponseTo: ids.inResponseTo !== undefined,
     samlStatusCode,
   };
 }
@@ -452,9 +453,9 @@ async function detectOutgoingSamlResponse(
     return responseXml;
   }
 
-  const correlationKey = extractCorrelationKeyFromSamlResponse(responseXml);
-  if (correlationKey instanceof Error) {
-    return correlationKey;
+  const ids = extractIdsFromSamlResponse(responseXml);
+  if (ids instanceof Error) {
+    return ids;
   }
 
   const samlStatusCode = extractStatusCodeFromSamlResponse(responseXml);
@@ -464,7 +465,8 @@ async function detectOutgoingSamlResponse(
 
   return {
     type: "OutgoingSamlResponse",
-    correlationKey,
+    correlationKey: ids.inResponseTo ?? ids.id,
+    hasInResponseTo: ids.inResponseTo !== undefined,
     samlStatusCode,
   };
 }
@@ -578,7 +580,9 @@ function extractCorrelationKeyFromSamlAuthnRequest(samlAuthnRequestStr: string):
   return id;
 }
 
-function extractCorrelationKeyFromSamlResponse(samlResponseStr: string): string | Error {
+function extractIdsFromSamlResponse(
+  samlResponseStr: string,
+): { id: string; inResponseTo?: string } | Error {
   const parsed = parseSamlpResponseXml(samlResponseStr);
   if (parsed instanceof Error) {
     return parsed;
@@ -589,9 +593,7 @@ function extractCorrelationKeyFromSamlResponse(samlResponseStr: string): string 
     return new Error("ID not found in Response");
   }
 
-  const inResponseTo = unwrap(parsed.$inResponseTo);
-
-  return inResponseTo ?? id;
+  return { id, inResponseTo: unwrap(parsed.$inResponseTo) };
 }
 
 function extractStatusCodeFromSamlResponse(samlResponseStr: string): string | Error {

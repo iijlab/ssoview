@@ -93,7 +93,7 @@ describe("recordSamlLog", () => {
     expect(samlLogs[0]).toMatchObject({ ssoTraceId: savedSsoTraces()[0]!.id });
   });
 
-  it("saves the step 1 log before the step 2 log", async () => {
+  it("saves the UnauthenticatedResourceRequest log before the IncomingSamlAuthnRequest log", async () => {
     const pairedHttpRequest = makeRequest();
 
     const result = await recordSamlLog(
@@ -105,7 +105,10 @@ describe("recordSamlLog", () => {
 
     expect(result).toEqual(savedSsoTraces()[0]);
     const samlLogs = savedSamlLogs();
-    expect(samlLogs.map((l) => l.step)).toEqual([1, 2]);
+    expect(samlLogs.map((l) => l.type)).toEqual([
+      "UnauthenticatedResourceRequest",
+      "IncomingSamlAuthnRequest",
+    ]);
     expect(samlLogs[0]).toMatchObject({
       ssoTraceId: savedSsoTraces()[0]!.id,
       httpMessageId: pairedHttpRequest.id,
@@ -115,7 +118,7 @@ describe("recordSamlLog", () => {
     });
   });
 
-  it("skips the step 1 log when the paired request is missing", async () => {
+  it("skips the UnauthenticatedResourceRequest log when the paired request is missing", async () => {
     const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     await recordSamlLog(
@@ -124,11 +127,11 @@ describe("recordSamlLog", () => {
       makeResponse(),
     );
 
-    expect(savedSamlLogs().map((l) => l.step)).toEqual([2]);
+    expect(savedSamlLogs().map((l) => l.type)).toEqual(["IncomingSamlAuthnRequest"]);
     expect(consoleWarn).toHaveBeenCalledOnce();
   });
 
-  it("does not create a step 1 log for steps other than 2", async () => {
+  it("does not create an UnauthenticatedResourceRequest log for types other than IncomingSamlAuthnRequest", async () => {
     await recordSamlLog(
       "tracing-session-1",
       { type: "AuthenticatedResourceResponse", correlationKey: "correlation-key-1" },
@@ -136,10 +139,10 @@ describe("recordSamlLog", () => {
       makeRequest(),
     );
 
-    expect(savedSamlLogs().map((l) => l.step)).toEqual([6]);
+    expect(savedSamlLogs().map((l) => l.type)).toEqual(["AuthenticatedResourceResponse"]);
   });
 
-  it("returns an error when the step 1 log cannot be built", async () => {
+  it("returns an error when the UnauthenticatedResourceRequest log cannot be built", async () => {
     const pairedHttpRequest = { ...makeRequest(), url: "not a url" } as HttpRequest;
 
     const result = await recordSamlLog(

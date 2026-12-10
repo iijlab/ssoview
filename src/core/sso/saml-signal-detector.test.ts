@@ -639,6 +639,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "IncomingSamlResponse",
         correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       });
     });
@@ -660,6 +661,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "IncomingSamlResponse",
         correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       });
     });
@@ -699,6 +701,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "IncomingSamlResponse",
         correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       });
     });
@@ -722,6 +725,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "IncomingSamlResponse",
         correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       });
     });
@@ -777,6 +781,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "IncomingSamlResponse",
         correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       });
     });
@@ -793,6 +798,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "OutgoingSamlResponse",
         correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       });
     });
@@ -820,6 +826,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "OutgoingSamlResponse",
         correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       });
     });
@@ -840,7 +847,7 @@ describe("detectSamlSignal", () => {
       expect(result).toBeUndefined();
     });
 
-    it("uses the Response ID as the correlation key when there is no InResponseTo", async () => {
+    it("uses the Response ID as the correlation key and sets hasInResponseTo to false without InResponseTo", async () => {
       const request = makeRequest({
         url: "https://sp.example.com/acs",
         method: "POST",
@@ -853,6 +860,7 @@ describe("detectSamlSignal", () => {
       expect(result).toEqual({
         type: "OutgoingSamlResponse",
         correlationKey: RESPONSE_ID,
+        hasInResponseTo: false,
         samlStatusCode: STATUS_SUCCESS,
       });
     });

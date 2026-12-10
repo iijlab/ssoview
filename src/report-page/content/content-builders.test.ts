@@ -244,6 +244,16 @@ describe("buildSessionData", () => {
     expect(result.sessionEndTime).toBe("N/A");
     expect(result.serviceProvider).toBe("N/A");
     expect(result.identityProvider).toBe("N/A");
+    expect(result.flowType).toBe("N/A");
+  });
+
+  it.each([
+    ["sp", "SP-Initiated SSO"],
+    ["idp", "IdP-Initiated SSO"],
+  ] as const)("shows the flow type when initiator is %s", (initiator, expected) => {
+    const result = buildSessionData(makeSsoFlow({ initiator }));
+
+    expect(result.flowType).toBe(expected);
   });
 
   it("falls back to N/A for XML-derived fields when no XML is provided", () => {

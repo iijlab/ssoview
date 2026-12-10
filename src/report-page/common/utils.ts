@@ -3,6 +3,11 @@
  * @license BSD-3-Clause
  */
 
+import { type HttpMessage } from "@/core/http/http-message.ts";
+import { type SamlLog } from "@/core/sso/saml-log.ts";
+import { getSamlLogTypesByInitiator, type SsoFlowInitiator } from "@/core/sso/sso-flow.ts";
+import { type HttpMessageRecord } from "@/report-page/common/types.ts";
+
 export function toLocalDateTimeText(dateTime: string, { withOffset = false } = {}): string {
   let instant: Temporal.Instant;
   try {
@@ -65,4 +70,21 @@ export function getHttpStatusText(httpStatusCode: number): string {
     default:
       return "";
   }
+}
+
+export type HttpMessageSlot = {
+  type: SamlLog["type"];
+  sequenceNumber: number;
+  httpMessage?: HttpMessage;
+};
+
+export function buildHttpMessageSlots(
+  initiator: SsoFlowInitiator | undefined,
+  httpMessageRecord: HttpMessageRecord,
+): HttpMessageSlot[] {
+  return getSamlLogTypesByInitiator(initiator).map((type, i) => ({
+    type,
+    sequenceNumber: i + 1,
+    httpMessage: httpMessageRecord[type],
+  }));
 }

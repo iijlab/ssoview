@@ -14,6 +14,7 @@ export type SamlSignalFromHttpRequest =
   | {
       type: "OutgoingSamlResponse";
       correlationKey: string;
+      hasInResponseTo: boolean;
       samlStatusCode: string;
     };
 
@@ -25,6 +26,7 @@ export type SamlSignalFromHttpResponse =
   | {
       type: "IncomingSamlResponse";
       correlationKey: string;
+      hasInResponseTo: boolean;
       samlStatusCode: string;
     }
   | {

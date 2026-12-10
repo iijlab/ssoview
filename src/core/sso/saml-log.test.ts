@@ -16,7 +16,6 @@ describe("isSamlLog", () => {
       observedAt: "2026-01-01T00:00:00Z",
       serverHostname: "sp.example.com",
       action: "test action",
-      step: 2,
       type: "IncomingSamlAuthnRequest",
     };
   }
@@ -64,6 +63,28 @@ describe("isSamlLog", () => {
     expect(isSamlLog({ ...makeSamlLogFields(), serverHostname: null })).toBe(false);
   });
 
+  it("accepts an older response log with a step and without hasInResponseTo", () => {
+    expect(
+      isSamlLog({
+        ...makeSamlLogFields(),
+        type: "IncomingSamlResponse",
+        step: 4,
+        samlStatusCode: "urn:...:Success",
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a response log when hasInResponseTo is not a boolean", () => {
+    expect(
+      isSamlLog({
+        ...makeSamlLogFields(),
+        type: "IncomingSamlResponse",
+        samlStatusCode: "urn:...:Success",
+        hasInResponseTo: "true",
+      }),
+    ).toBe(false);
+  });
+
   it("returns false when optional samlStatusCode is not a string", () => {
     expect(isSamlLog({ ...makeSamlLogFields(), samlStatusCode: 200 })).toBe(false);
   });
@@ -102,7 +123,7 @@ describe("newSamlLog", () => {
     } as unknown as HttpResponse;
   }
 
-  it("creates a step 1 log from a request", () => {
+  it("creates an UnauthenticatedResourceRequest log from a request", () => {
     const request = makeRequest({ url: "https://sp.example.com/resource" });
 
     const result = newSamlLog(
@@ -117,13 +138,12 @@ describe("newSamlLog", () => {
       httpMessageId: "msg-1",
       observedAt: "2026-01-01T00:00:00Z",
       serverHostname: "sp.example.com",
-      step: 1,
       type: "UnauthenticatedResourceRequest",
       action: "User Agent requests a secured resource at Service Provider",
     });
   });
 
-  it("creates a step 2 log from a response", () => {
+  it("creates an IncomingSamlAuthnRequest log from a response", () => {
     const response = makeResponse({ url: "https://sp.example.com/login" });
 
     const result = newSamlLog(
@@ -138,14 +158,13 @@ describe("newSamlLog", () => {
       httpMessageId: "msg-1",
       observedAt: "2026-01-01T00:00:00Z",
       serverHostname: "sp.example.com",
-      step: 2,
       type: "IncomingSamlAuthnRequest",
       action: "Service Provider issues SAML AuthnRequest",
     });
     expect((result as { id: string }).id).toEqual(expect.any(String));
   });
 
-  it("creates a step 3 log with the redirect action for a GET request", () => {
+  it("creates an OutgoingSamlAuthnRequest log with the redirect action for a GET request", () => {
     const request = makeRequest({ url: "https://idp.example.org/sso", method: "GET" });
 
     const result = newSamlLog(
@@ -155,14 +174,13 @@ describe("newSamlLog", () => {
     );
 
     expect(result).toMatchObject({
-      step: 3,
       type: "OutgoingSamlAuthnRequest",
       serverHostname: "idp.example.org",
       action: "User Agent redirects SAML AuthnRequest to Identity Provider",
     });
   });
 
-  it("creates a step 3 log with the submit action for a POST request", () => {
+  it("creates an OutgoingSamlAuthnRequest log with the submit action for a POST request", () => {
     const request = makeRequest({ url: "https://idp.example.org/sso", method: "POST" });
 
     const result = newSamlLog(
@@ -172,12 +190,11 @@ describe("newSamlLog", () => {
     );
 
     expect(result).toMatchObject({
-      step: 3,
       action: "User Agent submits SAML AuthnRequest to Identity Provider",
     });
   });
 
-  it("creates a step 4 log with the samlStatusCode", () => {
+  it("creates an IncomingSamlResponse log with the response correlation flag and status code", () => {
     const response = makeResponse({ url: "https://idp.example.org/sso" });
 
     const result = newSamlLog(
@@ -185,20 +202,21 @@ describe("newSamlLog", () => {
       {
         type: "IncomingSamlResponse",
         correlationKey: "correlation-key-1",
+        hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
       },
       response,
     );
 
     expect(result).toMatchObject({
-      step: 4,
       type: "IncomingSamlResponse",
       action: "Identity Provider issues SAML Response",
+      hasInResponseTo: true,
       samlStatusCode: STATUS_SUCCESS,
     });
   });
 
-  it("creates a step 5 log with the samlStatusCode", () => {
+  it("creates an OutgoingSamlResponse log with the response correlation flag and status code", () => {
     const request = makeRequest({ url: "https://sp.example.com/acs", method: "POST" });
 
     const result = newSamlLog(
@@ -206,20 +224,21 @@ describe("newSamlLog", () => {
       {
         type: "OutgoingSamlResponse",
         correlationKey: "correlation-key-1",
+        hasInResponseTo: false,
         samlStatusCode: STATUS_SUCCESS,
       },
       request,
     );
 
     expect(result).toMatchObject({
-      step: 5,
       type: "OutgoingSamlResponse",
       action: "User Agent submits SAML Response to Service Provider",
+      hasInResponseTo: false,
       samlStatusCode: STATUS_SUCCESS,
     });
   });
 
-  it("creates a step 6 log from a response", () => {
+  it("creates an AuthenticatedResourceResponse log from a response", () => {
     const response = makeResponse({ url: "https://sp.example.com/resource" });
 
     const result = newSamlLog(
@@ -229,7 +248,6 @@ describe("newSamlLog", () => {
     );
 
     expect(result).toMatchObject({
-      step: 6,
       type: "AuthenticatedResourceResponse",
       action: "Service Provider returns the requested resource",
     });

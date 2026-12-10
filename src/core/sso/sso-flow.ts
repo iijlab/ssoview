@@ -3,6 +3,7 @@
  * @license BSD-3-Clause
  */
 
+import { type SamlLog } from "@/core/sso/saml-log.ts";
 import { newLabeledDebugLogger } from "@/shared/labeled-logger.ts";
 
 export type SsoFlow = {
@@ -14,6 +15,7 @@ export type SsoFlow = {
   endedAt?: string;
   sp?: string;
   idp?: string;
+  initiator?: SsoFlowInitiator;
   status?: SsoFlowStatus;
   action?: string;
   warning: string[];
@@ -21,7 +23,27 @@ export type SsoFlow = {
 
 type SsoProtocol = "saml" | "oidc";
 
+export type SsoFlowInitiator = "sp" | "idp";
+
 type SsoFlowStatus = "in_progress" | "succeeded" | "failed";
+
+const samlLogTypesByInitiator = {
+  sp: [
+    "UnauthenticatedResourceRequest",
+    "IncomingSamlAuthnRequest",
+    "OutgoingSamlAuthnRequest",
+    "IncomingSamlResponse",
+    "OutgoingSamlResponse",
+    "AuthenticatedResourceResponse",
+  ],
+  idp: ["IncomingSamlResponse", "OutgoingSamlResponse", "AuthenticatedResourceResponse"],
+} as const satisfies Record<SsoFlowInitiator, readonly SamlLog["type"][]>;
+
+export function getSamlLogTypesByInitiator(
+  initiator: SsoFlowInitiator | undefined,
+): readonly SamlLog["type"][] {
+  return samlLogTypesByInitiator[initiator ?? "sp"];
+}
 
 //
 // Debug utilities
