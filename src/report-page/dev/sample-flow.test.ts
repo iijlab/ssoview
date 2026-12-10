@@ -8,8 +8,11 @@ import { deriveSsoFlowFromSamlLogs } from "@/core/sso/saml-flow-factory.ts";
 import { buildSampleFlowData } from "./sample-flow.ts";
 
 async function makeSampleFlow(sample: string) {
-  const { ssoTrace, tracingSession, samlLogs } = await buildSampleFlowData(sample);
-  return { samlLogs, ssoFlow: deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs) };
+  const { ssoTrace, tracingSession, samlLogs, httpMessages } = await buildSampleFlowData(sample);
+  return {
+    samlLogs,
+    ssoFlow: deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs, httpMessages),
+  };
 }
 
 describe("buildSampleFlowData", () => {

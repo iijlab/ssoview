@@ -6,6 +6,7 @@
 import { deriveSsoFlowFromSamlLogs } from "@/core/sso/saml-flow-factory.ts";
 import { findSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
 import { type SsoFlow, debugSsoFlow } from "@/core/sso/sso-flow.ts";
+import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { findAllSsoTraces } from "@/core/sso/sso-trace-repository.ts";
 import { getTracingSessions } from "@/core/tracing/tracing-session-query.ts";
 
@@ -48,8 +49,13 @@ export async function getSsoFlows(): Promise<SsoFlow[] | Error> {
       return samlLogs;
     }
 
+    const httpMessages = await getHttpMessagesBySsoTrace(ssoTrace);
+    if (httpMessages instanceof Error) {
+      return httpMessages;
+    }
+
     const ssoFlow = {
-      ...deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs),
+      ...deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs, httpMessages),
       live: ssoTrace.id === ongoingSsoTraceId,
     };
 

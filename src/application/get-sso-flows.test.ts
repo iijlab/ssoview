@@ -4,6 +4,11 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type HttpMessage } from "@/core/http/http-message.ts";
+import {
+  findHttpMessagesByHttpTransactionIds,
+  findHttpMessagesByIds,
+} from "@/core/http/http-message-repository.ts";
 import { type SamlLog } from "@/core/sso/saml-log.ts";
 import { findSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
@@ -24,13 +29,25 @@ vi.mock("@/core/sso/saml-log-repository.ts", () => ({
   findSamlLogsBySsoTraceId: vi.fn(),
 }));
 
+vi.mock("@/core/http/http-message-repository.ts", () => ({
+  findHttpMessagesByIds: vi.fn(),
+  findHttpMessagesByHttpTransactionIds: vi.fn(),
+}));
+
 beforeEach(() => {
   vi.resetAllMocks();
 
   vi.mocked(getTracingSessions).mockResolvedValue([]);
   vi.mocked(findAllSsoTraces).mockResolvedValue([]);
   vi.mocked(findSamlLogsBySsoTraceId).mockResolvedValue([]);
+  vi.mocked(findHttpMessagesByIds).mockResolvedValue([]);
+  vi.mocked(findHttpMessagesByHttpTransactionIds).mockResolvedValue([]);
 });
+
+function mockHttpMessages(httpMessages: HttpMessage[]) {
+  vi.mocked(findHttpMessagesByIds).mockResolvedValue(httpMessages);
+  vi.mocked(findHttpMessagesByHttpTransactionIds).mockResolvedValue(httpMessages);
+}
 
 //
 // Helpers
@@ -205,6 +222,28 @@ describe("getSsoFlows", () => {
     vi.mocked(findAllSsoTraces).mockResolvedValue(error);
 
     expect(await getSsoFlows()).toBe(error);
+  });
+
+  it("fails a flow whose AuthnRequest the IdP answered with an error page", async () => {
+    vi.mocked(getTracingSessions).mockResolvedValue([makeTracingSession()]);
+    vi.mocked(findAllSsoTraces).mockResolvedValue([makeSsoTrace()]);
+    vi.mocked(findSamlLogsBySsoTraceId).mockResolvedValue([
+      makeSamlLog({ type: "OutgoingSamlAuthnRequest", httpMessageId: "msg-3" }),
+    ]);
+    mockHttpMessages([
+      { id: "msg-3", type: "Request", httpTransactionId: "tx-3" } as HttpMessage,
+      {
+        id: "msg-3-response",
+        type: "Response",
+        httpTransactionId: "tx-3",
+        observedAt: "2026-01-01T00:00:02.000Z",
+        statusCode: 400,
+      } as HttpMessage,
+    ]);
+
+    expect(await getSsoFlows()).toMatchObject([
+      { status: "failed", endedAt: "2026-01-01T00:00:02.000Z", idpHttpErrorStatusCode: 400 },
+    ]);
   });
 
   it("propagates an error from the log store", async () => {

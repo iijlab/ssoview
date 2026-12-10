@@ -45,7 +45,7 @@ export function App() {
         return;
       }
 
-      const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs);
+      const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs, httpMessages);
       const authnRequestXml = await getSamlAuthnRequestXml(httpMessageRecord);
       const responseXml = await getSamlResponseXml(httpMessageRecord);
 

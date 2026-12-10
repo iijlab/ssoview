@@ -17,6 +17,7 @@ export type SsoFlow = {
   idp?: string;
   initiator?: SsoFlowInitiator;
   status?: SsoFlowStatus;
+  idpHttpErrorStatusCode?: number;
   action?: string;
   warning: string[];
 };
