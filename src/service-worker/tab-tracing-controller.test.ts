@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.mocked(saveTracingLifecycleEvent).mockResolvedValue(undefined);
-  vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1 }]);
+  vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1, openerTabId: undefined }]);
   vi.mocked(startDebugging).mockResolvedValue(undefined);
   vi.mocked(stopDebugging).mockResolvedValue(undefined);
 });

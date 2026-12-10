@@ -149,7 +149,7 @@ describe("startTracing", () => {
 
 describe("stopTracing", () => {
   beforeEach(() => {
-    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1 }]);
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1, openerTabId: undefined }]);
   });
 
   it("saves a TracingStopped event after stopping tab tracing", async () => {
@@ -166,7 +166,7 @@ describe("stopTracing", () => {
   });
 
   it("returns an error and stops nothing when the tab is not traced", async () => {
-    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 2 }]);
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 2, openerTabId: undefined }]);
 
     const result = await stopTracing(1);
 

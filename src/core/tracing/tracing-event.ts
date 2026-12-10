@@ -92,6 +92,8 @@ export function newTracingStoppedEvent(): TracingStoppedEvent {
 export type TabTracingStartedEvent = TracingLifecycleEventBase & {
   type: "TabTracingStarted";
   tabId: number;
+  // The tab that opened this tab. Absent for the tab where the tracing started.
+  openerTabId?: number;
 };
 
 function isTabTracingStartedEvent(u: unknown): u is TabTracingStartedEvent {
@@ -99,15 +101,20 @@ function isTabTracingStartedEvent(u: unknown): u is TabTracingStartedEvent {
     isObject(u) &&
     u.type === "TabTracingStarted" &&
     typeof u.tabId === "number" &&
+    (u.openerTabId === undefined || typeof u.openerTabId === "number") &&
     isTracingLifecycleEventBase(u)
   );
 }
 
-export function newTabTracingStartedEvent(tabId: number): TabTracingStartedEvent {
+export function newTabTracingStartedEvent(
+  tabId: number,
+  openerTabId?: number,
+): TabTracingStartedEvent {
   return {
     ...newTracingLifecycleEventBase(),
     type: "TabTracingStarted",
     tabId,
+    ...(openerTabId === undefined ? {} : { openerTabId }),
   };
 }
 

@@ -80,6 +80,8 @@ export async function getTracedTabIds(): Promise<number[] | Error> {
 
 export type RecordedTabTracing = {
   tabId: number;
+  // Absent for the tab where the tracing started, set for a tab opened from a traced tab.
+  openerTabId: number | undefined;
 };
 
 // Returns the tabs whose tab tracing has started and not stopped in the ongoing tracing session,
@@ -96,7 +98,10 @@ export async function getRecordedTabTracings(): Promise<RecordedTabTracing[] | E
     if (event.type === "TracingStarted" || event.type === "TracingStopped") {
       recordedTabTracings.clear();
     } else if (event.type === "TabTracingStarted") {
-      recordedTabTracings.set(event.tabId, { tabId: event.tabId });
+      recordedTabTracings.set(event.tabId, {
+        tabId: event.tabId,
+        openerTabId: event.openerTabId,
+      });
     } else if (event.type === "TabTracingStopped") {
       recordedTabTracings.delete(event.tabId);
     }
