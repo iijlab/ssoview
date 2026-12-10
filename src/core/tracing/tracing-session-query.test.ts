@@ -35,7 +35,7 @@ const factories = {
   TracingStopped: newTracingStoppedEvent,
   TabTracingStarted: () => newTabTracingStartedEvent(1),
   TabTracingStopped: () => newTabTracingStoppedEvent(1),
-  DebuggingStarted: () => newDebuggingStartedEvent(1, false),
+  DebuggingStarted: () => newDebuggingStartedEvent(1),
   DebuggingStopped: () => newDebuggingStoppedEvent(1),
   ArchiveImported: newArchiveImportedEvent,
 } satisfies Record<TracingLifecycleEvent["type"], () => TracingLifecycleEvent>;

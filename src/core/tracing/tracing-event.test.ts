@@ -40,11 +40,10 @@ describe("factory functions", () => {
     expect(event.tabId).toBe(42);
   });
 
-  it("creates a DebuggingStartedEvent with the tab ID and isRetry flag", () => {
-    const event = newDebuggingStartedEvent(42, true);
+  it("creates a DebuggingStartedEvent with the tab ID", () => {
+    const event = newDebuggingStartedEvent(42);
     expect(event.type).toBe("DebuggingStarted");
     expect(event.tabId).toBe(42);
-    expect(event.isRetry).toBe(true);
   });
 
   it("creates a DebuggingStoppedEvent detached by self when no reason is given", () => {
@@ -83,7 +82,7 @@ describe("factory functions", () => {
     const ids = [
       newTracingStartedEvent().id,
       newTabTracingStartedEvent(1).id,
-      newDebuggingStartedEvent(1, false).id,
+      newDebuggingStartedEvent(1).id,
       newDebuggingStoppedEvent(1, "canceled_by_user").id,
       newTabTracingStoppedEvent(1).id,
       newTracingStoppedEvent().id,
@@ -99,10 +98,15 @@ describe("isTracingLifecycleEvent", () => {
     expect(isTracingLifecycleEvent(newTracingStoppedEvent())).toBe(true);
     expect(isTracingLifecycleEvent(newTabTracingStartedEvent(1))).toBe(true);
     expect(isTracingLifecycleEvent(newTabTracingStoppedEvent(1))).toBe(true);
-    expect(isTracingLifecycleEvent(newDebuggingStartedEvent(1, false))).toBe(true);
+    expect(isTracingLifecycleEvent(newDebuggingStartedEvent(1))).toBe(true);
     expect(isTracingLifecycleEvent(newDebuggingStoppedEvent(1))).toBe(true);
     expect(isTracingLifecycleEvent(newDebuggingStoppedEvent(1, "target_closed"))).toBe(true);
     expect(isTracingLifecycleEvent(newArchiveImportedEvent())).toBe(true);
+  });
+
+  it("returns true for a DebuggingStartedEvent saved with the removed isRetry flag", () => {
+    const event = { ...newDebuggingStartedEvent(1), isRetry: true };
+    expect(isTracingLifecycleEvent(event)).toBe(true);
   });
 
   it("returns false for non-objects", () => {
@@ -137,11 +141,6 @@ describe("isTracingLifecycleEvent", () => {
     expect(isTracingLifecycleEvent(rest)).toBe(false);
   });
 
-  it("returns false when a DebuggingStartedEvent has no isRetry flag", () => {
-    const { isRetry: _, ...rest } = newDebuggingStartedEvent(1, false);
-    expect(isTracingLifecycleEvent(rest)).toBe(false);
-  });
-
   it("returns false when a DebuggingStoppedEvent has an unknown detachedBy", () => {
     const event = { ...newDebuggingStoppedEvent(1), detachedBy: "user" };
     expect(isTracingLifecycleEvent(event)).toBe(false);
@@ -169,7 +168,7 @@ describe("isTracingLifecycleEventType", () => {
     expect(isTracingLifecycleEventType(newTracingStoppedEvent().type)).toBe(true);
     expect(isTracingLifecycleEventType(newTabTracingStartedEvent(1).type)).toBe(true);
     expect(isTracingLifecycleEventType(newTabTracingStoppedEvent(1).type)).toBe(true);
-    expect(isTracingLifecycleEventType(newDebuggingStartedEvent(1, false).type)).toBe(true);
+    expect(isTracingLifecycleEventType(newDebuggingStartedEvent(1).type)).toBe(true);
     expect(isTracingLifecycleEventType(newDebuggingStoppedEvent(1).type)).toBe(true);
     expect(isTracingLifecycleEventType(newDebuggingStoppedEvent(1, "target_closed").type)).toBe(
       true,

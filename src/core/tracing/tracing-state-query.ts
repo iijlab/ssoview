@@ -47,15 +47,6 @@ export async function getOngoingTracingSessionId(): Promise<string | undefined |
   return latestTracingEvent?.type === "TracingStarted" ? latestTracingEvent.id : undefined;
 }
 
-export async function isTracedTab(tabId: number): Promise<boolean | Error> {
-  const tracedTabIds = await getTracedTabIds();
-  if (tracedTabIds instanceof Error) {
-    return tracedTabIds;
-  }
-
-  return tracedTabIds.includes(tabId);
-}
-
 export async function getTracedTabIds(): Promise<number[] | Error> {
   // How the tab tracing event and the debugging state decide the result, per tab:
   //
@@ -69,22 +60,13 @@ export async function getTracedTabIds(): Promise<number[] | Error> {
   // [1] The debugger is already gone, so the tab is not being traced.
   // [2] The debugger is attached without tab tracing. The user can detach from the banner.
 
-  const tracingLifecycleEvents = await findAllTracingLifecycleEvents();
-  if (tracingLifecycleEvents instanceof Error) {
-    return tracingLifecycleEvents;
-  }
-
-  const recordedTracedTabIds = new Set<number>();
-  for (const event of tracingLifecycleEvents) {
-    if (event.type === "TabTracingStarted") {
-      recordedTracedTabIds.add(event.tabId);
-    } else if (event.type === "TabTracingStopped") {
-      recordedTracedTabIds.delete(event.tabId);
-    }
+  const recordedTabTracings = await getRecordedTabTracings();
+  if (recordedTabTracings instanceof Error) {
+    return recordedTabTracings;
   }
 
   const actualTracedTabIds: number[] = [];
-  for (const tabId of recordedTracedTabIds) {
+  for (const { tabId } of recordedTabTracings) {
     const debugging = await isDebugging(tabId);
     if (debugging instanceof Error) {
       return debugging;
@@ -94,6 +76,33 @@ export async function getTracedTabIds(): Promise<number[] | Error> {
   }
 
   return actualTracedTabIds;
+}
+
+export type RecordedTabTracing = {
+  tabId: number;
+};
+
+// Returns the tabs whose tab tracing has started and not stopped in the ongoing tracing session,
+// whether or not the debugger is still attached. A start left from an earlier tracing session,
+// whose stop was not saved, does not count.
+export async function getRecordedTabTracings(): Promise<RecordedTabTracing[] | Error> {
+  const tracingLifecycleEvents = await findAllTracingLifecycleEvents();
+  if (tracingLifecycleEvents instanceof Error) {
+    return tracingLifecycleEvents;
+  }
+
+  const recordedTabTracings = new Map<number, RecordedTabTracing>();
+  for (const event of tracingLifecycleEvents) {
+    if (event.type === "TracingStarted" || event.type === "TracingStopped") {
+      recordedTabTracings.clear();
+    } else if (event.type === "TabTracingStarted") {
+      recordedTabTracings.set(event.tabId, { tabId: event.tabId });
+    } else if (event.type === "TabTracingStopped") {
+      recordedTabTracings.delete(event.tabId);
+    }
+  }
+
+  return [...recordedTabTracings.values()];
 }
 
 async function isDebugging(tabId: number): Promise<boolean | Error> {

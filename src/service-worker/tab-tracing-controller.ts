@@ -8,27 +8,22 @@ import {
   newTabTracingStoppedEvent,
 } from "@/core/tracing/tracing-event.ts";
 import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-repository.ts";
+import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import {
   registerDebuggingTerminatedHandler,
   startDebugging,
   stopDebugging,
 } from "@/service-worker/debugging-controller.ts";
-import { tabExists } from "@/shared/chrome-tabs.ts";
 
 export function registerTabTracingTerminatedHandler(
   onTabTracingTerminated: (tabId: number) => Promise<void>,
 ): void {
-  registerDebuggingTerminatedHandler(async (tabId, reason) => {
-    if (reason === "target_closed" && (await tabExists(tabId))) {
-      // Possible Chrome bug: sometimes the tab is incorrectly detected as closed when it's still
-      // open.
-      console.info("Target still exists. Attempting to restart.");
-      const startError = await startDebugging(tabId, true);
-      if (startError) {
-        console.warn("Failed to restart debugging:", { error: startError });
-      } else {
-        return;
-      }
+  registerDebuggingTerminatedHandler(async (tabId) => {
+    const recordedTabTracings = await getRecordedTabTracings();
+    if (recordedTabTracings instanceof Error) {
+      console.warn("Failed to get the recorded tab tracings:", { error: recordedTabTracings });
+    } else if (!recordedTabTracings.some((t) => t.tabId === tabId)) {
+      return;
     }
 
     const saveError = await saveTracingLifecycleEvent(newTabTracingStoppedEvent(tabId));

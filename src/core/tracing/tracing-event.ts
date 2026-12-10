@@ -136,7 +136,6 @@ export function newTabTracingStoppedEvent(tabId: number): TabTracingStoppedEvent
 export type DebuggingStartedEvent = TracingLifecycleEventBase & {
   type: "DebuggingStarted";
   tabId: number;
-  isRetry: boolean;
 };
 
 function isDebuggingStartedEvent(u: unknown): u is DebuggingStartedEvent {
@@ -144,17 +143,15 @@ function isDebuggingStartedEvent(u: unknown): u is DebuggingStartedEvent {
     isObject(u) &&
     u.type === "DebuggingStarted" &&
     typeof u.tabId === "number" &&
-    typeof u.isRetry === "boolean" &&
     isTracingLifecycleEventBase(u)
   );
 }
 
-export function newDebuggingStartedEvent(tabId: number, isRetry: boolean): DebuggingStartedEvent {
+export function newDebuggingStartedEvent(tabId: number): DebuggingStartedEvent {
   return {
     ...newTracingLifecycleEventBase(),
     type: "DebuggingStarted",
     tabId,
-    isRetry,
   };
 }
 

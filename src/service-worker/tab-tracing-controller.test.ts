@@ -5,12 +5,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-repository.ts";
+import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import {
   registerDebuggingTerminatedHandler,
   startDebugging,
   stopDebugging,
 } from "@/service-worker/debugging-controller.ts";
-import { tabExists } from "@/shared/chrome-tabs.ts";
 import {
   registerTabTracingTerminatedHandler,
   startTabTracing,
@@ -21,8 +21,8 @@ vi.mock("@/core/tracing/tracing-event-repository.ts", () => ({
   saveTracingLifecycleEvent: vi.fn(),
 }));
 
-vi.mock("@/shared/chrome-tabs.ts", () => ({
-  tabExists: vi.fn(),
+vi.mock("@/core/tracing/tracing-state-query.ts", () => ({
+  getRecordedTabTracings: vi.fn(),
 }));
 
 vi.mock("@/service-worker/debugging-controller.ts", () => ({
@@ -35,14 +35,14 @@ vi.mock("@/service-worker/debugging-controller.ts", () => ({
 // Helpers
 //
 
-type DebuggingTerminatedHandler = (tabId: number, reason: string) => Promise<void>;
+type DebuggingTerminatedHandler = (tabId: number) => Promise<void>;
 type TabTracingTerminatedHandler = (tabId: number) => Promise<void>;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.mocked(saveTracingLifecycleEvent).mockResolvedValue(undefined);
+  vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1 }]);
   vi.mocked(startDebugging).mockResolvedValue(undefined);
   vi.mocked(stopDebugging).mockResolvedValue(undefined);
 });
@@ -141,11 +141,11 @@ describe("stopTabTracing", () => {
 });
 
 describe("registerTabTracingTerminatedHandler", () => {
-  it("stops tab tracing and reports it when the user cancels the debugger", async () => {
+  it("stops tab tracing and reports it when Chrome detaches the debugger", async () => {
     const onTabTracingTerminated = vi.fn();
     const handler = registerAndGetHandler(onTabTracingTerminated);
 
-    await handler(1, "canceled_by_user");
+    await handler(1);
 
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ type: "TabTracingStopped", tabId: 1 }),
@@ -154,39 +154,26 @@ describe("registerTabTracingTerminatedHandler", () => {
     expect(startDebugging).not.toHaveBeenCalled();
   });
 
-  it("keeps tab tracing by re-attaching when the tab still exists after target_closed", async () => {
-    vi.mocked(tabExists).mockResolvedValue(true);
+  it("does nothing when the tab tracing has already stopped", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([]);
     const onTabTracingTerminated = vi.fn();
     const handler = registerAndGetHandler(onTabTracingTerminated);
 
-    await handler(1, "target_closed");
+    await handler(1);
 
-    expect(startDebugging).toHaveBeenCalledExactlyOnceWith(1, true);
+    expect(startDebugging).not.toHaveBeenCalled();
     expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
     expect(onTabTracingTerminated).not.toHaveBeenCalled();
   });
 
-  it("stops tab tracing and reports it when the tab is gone", async () => {
-    vi.mocked(tabExists).mockResolvedValue(false);
+  it("stops tab tracing when the traced tabs cannot be read", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue(new Error("error"));
     const onTabTracingTerminated = vi.fn();
     const handler = registerAndGetHandler(onTabTracingTerminated);
 
-    await handler(1, "target_closed");
+    await handler(1);
 
     expect(startDebugging).not.toHaveBeenCalled();
-    expect(savedEventTypes()).toEqual(["TabTracingStopped"]);
-    expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
-  });
-
-  it("stops tab tracing and reports it when re-attaching fails", async () => {
-    vi.mocked(tabExists).mockResolvedValue(true);
-    vi.mocked(startDebugging).mockResolvedValue(new Error("error"));
-    const onTabTracingTerminated = vi.fn();
-    const handler = registerAndGetHandler(onTabTracingTerminated);
-
-    await handler(1, "target_closed");
-
-    expect(startDebugging).toHaveBeenCalledExactlyOnceWith(1, true);
     expect(savedEventTypes()).toEqual(["TabTracingStopped"]);
     expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
     expect(console.warn).toHaveBeenCalled();
@@ -197,7 +184,7 @@ describe("registerTabTracingTerminatedHandler", () => {
     const onTabTracingTerminated = vi.fn();
     const handler = registerAndGetHandler(onTabTracingTerminated);
 
-    await handler(1, "canceled_by_user");
+    await handler(1);
 
     expect(onTabTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
     expect(console.warn).toHaveBeenCalled();
