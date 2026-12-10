@@ -134,7 +134,7 @@ describe("deleteSsoFlow", () => {
   });
 
   it("does nothing with a warning when no SSO trace has the ID", async () => {
-    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, "warn");
     vi.mocked(findSsoTraceById).mockResolvedValue(undefined);
 
     expect(await deleteSsoFlow("sso-trace-1")).toBeUndefined();
@@ -178,7 +178,7 @@ describe("deleteSsoFlow", () => {
   });
 
   it("ignores a failure of the HTTP message deletion", async () => {
-    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, "warn");
     vi.mocked(deleteHttpMessages).mockResolvedValue(new Error("error"));
 
     expect(await deleteSsoFlow("sso-trace-1")).toBeUndefined();

@@ -122,6 +122,7 @@ export async function setUpServiceWorker({
   const { subscribeSessionUpdateEvent, subscribeCaptureTerminatedEvent } =
     await import("@/common/pubsub.ts");
   const { getSessionSummaries } = await import("@/common/services/session-manager.ts");
+  const { getSessionData, loadFlowData } = await import("@/report-page/app-builders.ts");
 
   const updates: {
     tabId: number;
@@ -161,6 +162,8 @@ export async function setUpServiceWorker({
     startMonitoring,
     stopMonitoring,
     getSessionSummaries,
+    getSessionData,
+    loadFlowData,
     takeWarnings: environment.takeWarnings,
   };
 }

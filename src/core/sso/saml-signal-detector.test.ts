@@ -4,7 +4,7 @@
  */
 
 import { Base64 } from "js-base64";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type HttpRequest, type HttpResponse } from "@/core/http/http-message.ts";
 import {
   detectSamlSignalFromHttpRequest,
@@ -272,7 +272,6 @@ describe("detectSamlSignal", () => {
     });
 
     it("returns undefined when Location header is missing", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
       const response = makeResponse({
         statusCode: 302,
         headers: [{ name: "Date", value: DATE_HEADER_VALUE }],
@@ -281,7 +280,6 @@ describe("detectSamlSignal", () => {
       const result = await detectSamlSignalFromHttpResponse(response, makeRequest());
 
       expect(result).toBeUndefined();
-      vi.restoreAllMocks();
     });
 
     it("returns undefined when Location has no SAMLRequest parameter", async () => {
@@ -703,6 +701,31 @@ describe("detectSamlSignal", () => {
         correlationKey: AUTHN_REQUEST_ID,
         hasInResponseTo: true,
         samlStatusCode: STATUS_SUCCESS,
+      });
+    });
+
+    it("takes the top-level StatusCode of a failure Response", async () => {
+      const failureResponseXml = RESPONSE_XML.replace(
+        `<samlp:StatusCode Value="${STATUS_SUCCESS}"/>`,
+        '<samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder">' +
+          '<samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/>' +
+          "</samlp:StatusCode>",
+      );
+      expect(failureResponseXml).not.toBe(RESPONSE_XML);
+      const request = makeRequest({ url: await makeIdpLocationUrl(), method: "GET" });
+      const response = makeResponse({
+        url: "https://idp.example.org/sso",
+        headers: [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
+        body: `<html><body><form><input name="SAMLResponse" value="${Base64.encode(failureResponseXml)}"/></form></body></html>`,
+      });
+
+      const result = await detectSamlSignalFromHttpResponse(response, request);
+
+      expect(result).toEqual({
+        type: "IncomingSamlResponse",
+        correlationKey: AUTHN_REQUEST_ID,
+        hasInResponseTo: true,
+        samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Responder",
       });
     });
 

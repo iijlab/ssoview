@@ -52,8 +52,8 @@ type TracingTerminatedHandler = (tabId: number) => Promise<void>;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.spyOn(console, "info").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info");
+  vi.spyOn(console, "warn");
   vi.mocked(saveTracingLifecycleEvent).mockResolvedValue(undefined);
   vi.mocked(getOngoingTracingSessionId).mockResolvedValue(undefined);
   vi.mocked(getTracedTabIds).mockResolvedValue([]);
