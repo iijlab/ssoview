@@ -45,8 +45,11 @@ const samlIdpInitiatedResponseXml = samlSuccessResponseXml.replaceAll(
 const sampleSsoTraceId = "sso-trace-sample";
 const sampleTracingSessionId = "tracing-session-sample";
 
-export async function buildSampleFlowData(sample: string | null): Promise<FlowData> {
-  const allHttpMessages = await buildSampleHttpMessages(sample);
+export async function buildSampleFlowData(
+  sample: string | null,
+  samlResponseXml?: string,
+): Promise<FlowData> {
+  const allHttpMessages = await buildSampleHttpMessages(sample, samlResponseXml);
   const { samlLogs: allSamlLogs, correlationKey } = await buildSampleSamlLogs(allHttpMessages);
 
   const httpMessages = selectSampleHttpMessages(sample, allHttpMessages);
@@ -76,9 +79,13 @@ export async function buildSampleFlowData(sample: string | null): Promise<FlowDa
   };
 }
 
-async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessage[]> {
+async function buildSampleHttpMessages(
+  sample: string | null,
+  samlResponseXmlOverride: string | undefined,
+): Promise<HttpMessage[]> {
   const samlResponseXml =
-    sample === "failure"
+    samlResponseXmlOverride ??
+    (sample === "failure"
       ? samlFailureResponseXml
       : sample === "unknown"
         ? samlUnknownResponseXml
@@ -86,7 +93,7 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
           ? samlIdpInitiatedResponseXml
           : sample === "weak-signature"
             ? samlWeakSignatureResponseXml
-            : samlSuccessResponseXml;
+            : samlSuccessResponseXml);
   const encodedAuthnRequest = await deflateAndBase64Encode(sampleAuthnRequestXml);
   const encodedSamlResponse = base64Encode(samlResponseXml);
 

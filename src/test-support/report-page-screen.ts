@@ -21,3 +21,9 @@ export function getHttpDetailsNumbers(content: Scope): string[] {
     .queryAllByRole("heading", { level: 2, name: /HTTP (Request|Response)$/ })
     .map((el) => el.textContent?.match(/^\d+/)?.[0] ?? "");
 }
+
+export function getSessionResult(content: Scope): { status: string; description: string } {
+  const heading = content.getByRole("heading", { level: 3, name: "Session Result" });
+  const [status, description] = heading.nextElementSibling?.querySelectorAll("span") ?? [];
+  return { status: status?.textContent ?? "", description: description?.textContent ?? "" };
+}

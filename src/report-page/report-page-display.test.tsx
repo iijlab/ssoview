@@ -12,12 +12,14 @@ import { getSamlLogTypesByInitiator } from "@/core/sso/sso-flow.ts";
 import { buildSessionDataFromFlowData } from "@/report-page/app-builders.ts";
 import { type FlowData } from "@/report-page/common/types.ts";
 import { Content } from "@/report-page/content/content.tsx";
+import samlFailureResponseXmlRaw from "@/report-page/dev/response-failure.xml?raw";
 import { buildSampleFlowData } from "@/report-page/dev/sample-flow.ts";
 import { Sidebar } from "@/report-page/sidebar/sidebar.tsx";
 import {
   getArrowNumbers,
   getHttpDetailsNumbers,
   getRowValue,
+  getSessionResult,
 } from "@/test-support/report-page-screen.ts";
 
 afterEach(cleanup);
@@ -70,6 +72,58 @@ describe("Flow Type", () => {
     const { content } = await renderReportPage(await buildSampleFlowData("idp-initiated"));
 
     expect(getRowValue(content, "Flow Type")).toBe("IdP-Initiated SSO");
+  });
+});
+
+describe("StatusMessage and StatusDetail", () => {
+  const statusMessage = "The password is wrong.\nTry again later.";
+  const statusDetailContent = "secret-status-detail";
+  const statusMessageXml = `<samlp:StatusMessage>${statusMessage}</samlp:StatusMessage>`;
+  const statusDetailXml = `<samlp:StatusDetail><Cause>${statusDetailContent}</Cause></samlp:StatusDetail>`;
+
+  function makeFailureResponseXml(statusChildrenXml: string): string {
+    return samlFailureResponseXmlRaw
+      .trim()
+      .replace("</samlp:Status>", `${statusChildrenXml}</samlp:Status>`);
+  }
+
+  it("shows the StatusMessage under the Session Result, keeping its line break", async () => {
+    const responseXml = makeFailureResponseXml(statusMessageXml + statusDetailXml);
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const sessionResult = getSection("Session Result");
+    const line = sessionResult.getByText(/^StatusMessage:/);
+    expect(line.textContent).toBe(`StatusMessage: ${statusMessage}`);
+    expect(content.getAllByText(/^StatusMessage:/)).toHaveLength(1);
+  });
+
+  it("shows the StatusMessage and the presence of StatusDetail, not its content, in the Status section", async () => {
+    const responseXml = makeFailureResponseXml(statusMessageXml + statusDetailXml);
+    await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const status = getSection("Status");
+    expect(getRowValue(status, "StatusMessage")).toBe(statusMessage);
+    expect(getRowValue(status, "StatusDetail")).toBe("Present (content not displayed)");
+    expect(status.queryByText(statusDetailContent, { exact: false })).toBeNull();
+  });
+
+  it("shows only the StatusMessage when the Status has no StatusDetail", async () => {
+    const responseXml = makeFailureResponseXml(statusMessageXml);
+    await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const status = getSection("Status");
+    expect(getRowValue(status, "StatusMessage")).toBe(statusMessage);
+    expect(status.queryByText("StatusDetail", { selector: "td" })).toBeNull();
+  });
+
+  it("shows only the presence of StatusDetail when the Status has no StatusMessage", async () => {
+    const responseXml = makeFailureResponseXml(statusDetailXml);
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const status = getSection("Status");
+    expect(getRowValue(status, "StatusDetail")).toBe("Present (content not displayed)");
+    expect(status.queryByText("StatusMessage", { selector: "td" })).toBeNull();
+    expect(content.queryByText(/^StatusMessage:/)).toBeNull();
   });
 });
 
@@ -224,6 +278,95 @@ describe("date and time", () => {
 
     expect(content.getAllByText("Sun, 05 Dec 2004 09:22:05 GMT").length).toBeGreaterThan(0);
     expect(getRowValue(getSamlResponseSection(), "IssueInstant")).toBe("2004-12-05T09:22:05Z");
+  });
+});
+
+describe("Session Result", () => {
+  function makeResponseXmlWithStatusCodes(...statusCodes: string[]): string {
+    const statusCodeXml = statusCodes.reduceRight(
+      (inner, value) => `<samlp:StatusCode Value="${value}">${inner}</samlp:StatusCode>`,
+      "",
+    );
+    return samlFailureResponseXmlRaw
+      .trim()
+      .replace(
+        /<samlp:Status>[\s\S]*<\/samlp:Status>/,
+        `<samlp:Status>${statusCodeXml}</samlp:Status>`,
+      );
+  }
+
+  const status = (name: string) => `urn:oasis:names:tc:SAML:2.0:status:${name}`;
+
+  it("shows the status code after its last colon with a description", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData(null));
+
+    const sessionResult = getSessionResult(content);
+    expect(sessionResult.status).toBe("Success");
+    expect(sessionResult.description).toBe(
+      "The Identity Provider returned a Response with the status code Success.",
+    );
+  });
+
+  it("joins the first and second level status codes and their descriptions in that order", async () => {
+    const responderOnly = makeResponseXmlWithStatusCodes(status("Responder"));
+    const { content: responderContent } = await renderReportPage(
+      await buildSampleFlowData("failure", responderOnly),
+    );
+    const responderDescription = getSessionResult(responderContent).description;
+    expect(responderDescription).not.toBe("");
+    cleanup();
+
+    const responseXml = makeResponseXmlWithStatusCodes(status("Responder"), status("AuthnFailed"));
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const sessionResult = getSessionResult(content);
+    expect(sessionResult.status).toBe("Responder:AuthnFailed");
+    expect(sessionResult.description.startsWith(responderDescription)).toBe(true);
+    // The description of AuthnFailed in SAML Core 2.0, section 3.2.2.2
+    expect(
+      sessionResult.description.endsWith(
+        "The responding provider was unable to successfully authenticate the principal.",
+      ),
+    ).toBe(true);
+  });
+
+  it("shows no description for a status code that SAML Core does not define", async () => {
+    const responseXml = makeResponseXmlWithStatusCodes("urn:example:status:Custom");
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    expect(getSessionResult(content)).toEqual({ status: "Custom", description: "" });
+  });
+
+  it("shows no description for a status code named like a property every object inherits", async () => {
+    const responderOnly = makeResponseXmlWithStatusCodes(status("Responder"));
+    const { content: responderContent } = await renderReportPage(
+      await buildSampleFlowData("failure", responderOnly),
+    );
+    const responderDescription = getSessionResult(responderContent).description;
+    cleanup();
+
+    const responseXml = makeResponseXmlWithStatusCodes(status("Responder"), status("toString"));
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const sessionResult = getSessionResult(content);
+    expect(sessionResult.status).toBe("Responder:toString");
+    expect(sessionResult.description.trim()).toBe(responderDescription);
+    cleanup();
+
+    const topLevelXml = makeResponseXmlWithStatusCodes(status("constructor"));
+    const { content: topLevelContent } = await renderReportPage(
+      await buildSampleFlowData("failure", topLevelXml),
+    );
+    expect(getSessionResult(topLevelContent)).toEqual({ status: "constructor", description: "" });
+  });
+
+  it("shows that the SAML Response was not captured for a flow without one", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData("step3"));
+
+    expect(getSessionResult(content)).toEqual({
+      status: "Unknown",
+      description: "SAML Response was not captured.",
+    });
   });
 });
 

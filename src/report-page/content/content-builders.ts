@@ -188,8 +188,7 @@ function describeStatusCode(shortStatusCode: string): string {
   // from SAML Core 2.0, Section 3.2.2.2
   const descriptions: Record<string, string> = {
     // top-level status codes
-    Success:
-      "AuthnRequest processed successfully. The Identity Provider returned a Response containing a valid SAML Assertion.",
+    Success: "The Identity Provider returned a Response with the status code Success.",
     Requester: "The request could not be performed due to an error on the part of the requester.",
     Responder:
       "The request could not be performed due to an error on the part of the SAML responder or SAML authority.",
@@ -234,7 +233,7 @@ function describeStatusCode(shortStatusCode: string): string {
       "The SAML responder cannot properly fulfill the request using the protocol binding specified in the request.",
   };
 
-  return descriptions[shortStatusCode] ?? "";
+  return Object.hasOwn(descriptions, shortStatusCode) ? descriptions[shortStatusCode]! : "";
 }
 
 //
