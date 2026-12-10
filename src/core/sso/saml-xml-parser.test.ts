@@ -255,7 +255,7 @@ describe("parseSamlpAuthnRequestXml", () => {
 
 describe("warnUnhandledKeys #text handling", () => {
   it("does not warn about the empty #text artifact on an attribute-only element", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn");
 
     const xml = `
       <samlp:AuthnRequest
@@ -278,7 +278,7 @@ describe("warnUnhandledKeys #text handling", () => {
   });
 
   it("still warns when an unhandled element has meaningful #text content", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn");
 
     const xml = `
       <samlp:AuthnRequest

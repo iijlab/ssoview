@@ -40,7 +40,7 @@ describe("exportSsoFlow", () => {
     const httpMessages = [{} as HttpMessage];
     vi.mocked(findSsoTraceById).mockResolvedValue(ssoTrace);
     vi.mocked(getHttpMessagesBySsoTrace).mockResolvedValue(httpMessages);
-    const httpArchive = { version: 2, httpMessages };
+    const httpArchive = { version: 1, httpMessages };
     vi.mocked(newHttpArchive).mockReturnValue(httpArchive);
     vi.mocked(toHttpArchiveJson).mockReturnValue('{"log":{}}');
 

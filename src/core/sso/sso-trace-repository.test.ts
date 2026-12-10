@@ -28,7 +28,7 @@ vi.mock("@/shared/chrome-storage.ts", () => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "warn");
 });
 
 function keyOf(ssoTrace: { id: string; tracingSessionId: string; correlationKey: string }): string {

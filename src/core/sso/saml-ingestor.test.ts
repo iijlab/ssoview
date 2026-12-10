@@ -45,7 +45,6 @@ function makeRequest(overrides: Record<string, unknown> = {}): HttpRequest {
   return {
     observedAt: "2026-01-01T00:00:00Z",
     type: "Request",
-    httpTransactionId: "tx-1",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
     fetchRequestId: "req-1",
@@ -61,7 +60,6 @@ function makeResponse(overrides: Record<string, unknown> = {}): HttpResponse {
   return {
     observedAt: "2026-01-01T00:00:00Z",
     type: "Response",
-    httpTransactionId: "tx-1",
     tracingSessionId: "tracing-session-1",
     tabId: 1,
     fetchRequestId: "req-1",
