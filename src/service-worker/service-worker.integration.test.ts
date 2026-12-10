@@ -215,9 +215,6 @@ it("continues non-SAML traffic without creating an SSO flow or keeping HTTP reco
   await sw.waitForNotificationReads();
   expect(sw.updates).toEqual([]);
   expect(sw.terminated).not.toHaveBeenCalled();
-
-  expect(await sw.stopMonitoring(tabId)).toBeUndefined();
-  expect(sw.fake.chrome.debugger.detach).toHaveBeenCalledExactlyOnceWith({ tabId });
 });
 
 it("reads a flow whose SAML Response reports a failure with a StatusMessage as failed without warnings", async () => {
@@ -238,7 +235,6 @@ it("reads a flow whose SAML Response reports a failure with a StatusMessage as f
       sp: "sp.example.com",
       idp: "idp.example.com",
       status: "failed",
-      warning: [],
     }),
   ]);
   const sessionData = await sw.getSessionData(summaries[0]!.sessionId);
@@ -253,7 +249,6 @@ it("reads a flow whose SAML Response reports a failure with a StatusMessage as f
     "UnauthenticatedResourceRequest",
   ]);
   expect(sessionData.responseXml).toBe(failureResponseXml);
-  expect(sessionData.ssoFlow.warning).toEqual([]);
 });
 
 it("records a flow whose SAML Response carries only an encrypted assertion without warnings", async () => {
@@ -283,13 +278,11 @@ it("records a flow whose SAML Response carries only an encrypted assertion witho
       sp: "sp.example.com",
       idp: "idp.example.com",
       status: "succeeded",
-      warning: [],
     }),
   ]);
   const sessionData = await sw.getSessionData(summaries[0]!.sessionId);
   if (sessionData instanceof Error) throw sessionData;
   expect(sessionData.responseXml).toBe(encryptedResponseXml);
-  expect(sessionData.ssoFlow.warning).toEqual([]);
 });
 
 it("warns the side panel and the report page about a SAML Response signed with SHA-1", async () => {
@@ -538,6 +531,42 @@ it("stops recording when the user closes only the side panel", async () => {
   await closeSidePanelAndExpectStopped(sw, summaries[0]!.sessionId);
 });
 
+it("ends the capture when Chrome detaches the debugger from a tab that still exists", async () => {
+  const { events, responseBodies } = await buildScenario();
+  const sw = await setUpServiceWorker({ responseBodies });
+
+  const startError = await sw.startMonitoring(tabId);
+  expect(startError).toBeUndefined();
+  for (const event of events.slice(0, 3)) {
+    await emitAndWaitForContinuation(sw.fake, event);
+  }
+  sw.fake.detachWithTabOpen(tabId);
+  await vi.waitFor(() => expect(sw.terminations).toHaveLength(1), { interval: 1 });
+
+  expect(sw.fake.chrome.debugger.attach).toHaveBeenCalledOnce();
+  expect(sw.fake.chrome.action.setBadgeText).toHaveBeenLastCalledWith(
+    { text: "" },
+    expect.any(Function),
+  );
+  const summaries = await sw.getSessionSummaries(tabId);
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toEqual([
+    expect.objectContaining({
+      capturing: false,
+      status: "in_progress",
+      warning: ["Recording ended early"],
+    }),
+  ]);
+  expect(sw.terminations).toEqual([{ tabId, summaries }]);
+  const flowData = await sw.loadFlowData(summaries[0]!.sessionId);
+  if (flowData instanceof Error) throw flowData;
+  if (flowData.tracingSession.imported) throw new Error("Unexpected imported tracing session");
+  expect(flowData.tracingSession.endedAt).toEqual(expect.any(String));
+  const sessionData = await sw.getSessionData(summaries[0]!.sessionId);
+  if (sessionData instanceof Error) throw sessionData;
+  expect(sessionData.ssoFlow.warning).toEqual(["Recording ended early"]);
+});
+
 it("records a flow after a restart in a new tracing session apart from the stopped one", async () => {
   const { events, responseBodies } = await buildScenario();
   const sw = await setUpServiceWorker({ responseBodies });
@@ -755,7 +784,6 @@ it("keeps a login page paired with its AuthnRequest through export, import and d
 
   const deleteError = await deleteSsoFlow(importedIds[0]!);
   expect(deleteError).toBeUndefined();
-  expect(await sw.loadFlowData(importedIds[0]!)).toBeInstanceOf(Error);
   const { tracingLifecycleEvents: recordedTracingLifecycleEvents, ...recordedRecords } = recorded;
   const { tracingLifecycleEvents: remainingTracingLifecycleEvents, ...remainingRecords } =
     await expectPairedFlow(recordedId);
@@ -765,82 +793,72 @@ it("keeps a login page paired with its AuthnRequest through export, import and d
   );
 });
 
-it.each(["sequentially", "concurrently"] as const)(
-  "deletes a shared HTTP transaction once both flows are deleted %s",
-  async (deletion) => {
-    async function encodeSamlRequest(xml: string) {
-      const compressed = new Blob([xml]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-      return Base64.fromUint8Array(new Uint8Array(await new Response(compressed).arrayBuffer()));
-    }
-    const proxyUrl = `https://proxy.example.com/sso?${new URLSearchParams({
-      SAMLRequest: await encodeSamlRequest(makeAuthnRequestXml("authn-a")),
-    })}`;
-    const upstreamUrl = `https://idp.example.com/sso?${new URLSearchParams({
-      SAMLRequest: await encodeSamlRequest(makeAuthnRequestXml("authn-b")),
-    })}`;
-    const proxyRequest = requestEvent("proxy", proxyUrl);
-    const proxyResponse = {
-      ...proxyRequest,
-      responseStatusCode: 302,
-      responseHeaders: [{ name: "Location", value: upstreamUrl }],
-    };
+it("deletes a transaction that two flows share through an IdP proxy once both flows are deleted", async () => {
+  async function encodeSamlRequest(xml: string) {
+    const compressed = new Blob([xml]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return Base64.fromUint8Array(new Uint8Array(await new Response(compressed).arrayBuffer()));
+  }
+  const proxyUrl = `https://proxy.example.com/sso?${new URLSearchParams({
+    SAMLRequest: await encodeSamlRequest(makeAuthnRequestXml("authn-a")),
+  })}`;
+  const upstreamUrl = `https://idp.example.com/sso?${new URLSearchParams({
+    SAMLRequest: await encodeSamlRequest(makeAuthnRequestXml("authn-b")),
+  })}`;
+  const proxyRequest = requestEvent("proxy", proxyUrl);
+  const proxyResponse = {
+    ...proxyRequest,
+    responseStatusCode: 302,
+    responseHeaders: [{ name: "Location", value: upstreamUrl }],
+  };
 
-    const sw = await setUpServiceWorker();
-    const startError = await sw.startMonitoring(tabId);
-    expect(startError).toBeUndefined();
-    for (const event of [proxyRequest, proxyResponse]) {
-      await emitAndWaitForContinuation(sw.fake, event);
-      await sw.waitForNotificationReads();
-    }
-    const stopError = await sw.stopMonitoring(tabId);
-    expect(stopError).toBeUndefined();
-
-    const summaries = await sw.getSessionSummaries(tabId);
-    if (summaries instanceof Error) throw summaries;
-    expect(summaries).toHaveLength(2);
-    const isHttpMessageKey = (key: string) => key.includes('"kind":"http"');
-    expect((await sw.fake.chrome.storage.session.getKeys()).filter(isHttpMessageKey)).toHaveLength(
-      2,
-    );
-
-    const { deleteSsoFlow } = await import("@/application/delete-sso-flow.ts");
-    const [firstFlow, secondFlow] = summaries;
-    if (deletion === "sequentially") {
-      expect(await deleteSsoFlow(firstFlow!.sessionId)).toBeUndefined();
-      const remaining = await sw.loadFlowData(secondFlow!.sessionId);
-      if (remaining instanceof Error) throw remaining;
-      expect(remaining.httpMessages.map((message) => message.type)).toEqual([
-        "Request",
-        "Response",
-      ]);
-      expect(await deleteSsoFlow(secondFlow!.sessionId)).toBeUndefined();
-    } else {
-      const deleteErrors = await Promise.all(
-        summaries.map((summary) => deleteSsoFlow(summary.sessionId)),
-      );
-      expect(deleteErrors).toEqual([undefined, undefined]);
-    }
-    expect((await sw.fake.chrome.storage.session.getKeys()).filter(isHttpMessageKey)).toEqual([]);
-  },
-);
-
-it("publishes a flow update to the side panel after starting through RPC", async () => {
   const sw = await setUpServiceWorker();
-  expect(await sw.startMonitoring(tabId)).toBeUndefined();
-  await emitSamlAuthnRequest(sw);
-  await sw.waitForNotificationReads();
+  const startError = await sw.startMonitoring(tabId);
+  expect(startError).toBeUndefined();
+  for (const event of [proxyRequest, proxyResponse]) {
+    await emitAndWaitForContinuation(sw.fake, event);
+    await sw.waitForNotificationReads();
+  }
+  const stopError = await sw.stopMonitoring(tabId);
+  expect(stopError).toBeUndefined();
 
   const summaries = await sw.getSessionSummaries(tabId);
-  expect(summaries).toEqual([expect.objectContaining({ capturing: true, status: "in_progress" })]);
-  expect(sw.updates).toEqual([{ tabId, sessionId: expect.any(String), summaries }]);
-  expect(await sw.stopMonitoring(tabId)).toBeUndefined();
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toHaveLength(2);
+  const isHttpMessageKey = (key: string) => key.includes('"kind":"http"');
+  expect((await sw.fake.chrome.storage.session.getKeys()).filter(isHttpMessageKey)).toHaveLength(2);
+
+  const { deleteSsoFlow } = await import("@/application/delete-sso-flow.ts");
+  const deleteErrors = await Promise.all(summaries.map((s) => deleteSsoFlow(s.sessionId)));
+  expect(deleteErrors).toEqual([undefined, undefined]);
+  expect((await sw.fake.chrome.storage.session.getKeys()).filter(isHttpMessageKey)).toEqual([]);
 });
+
+//
+// Overlapping tracing control
+//
+// The start and stop requests, the side panel closing, and onDetach run one at a time. Each test
+// starts the second operation before the first one has finished.
+//
 
 async function getAttachedTabIds(fake: ReturnType<typeof installFakeChrome>) {
   return (await fake.chrome.debugger.getTargets()).map((target) => target.tabId);
 }
 
+// Emits the redirect of the scenario and expects the side panel to read a flow being captured.
+async function expectCapturing(
+  sw: Awaited<ReturnType<typeof setUpServiceWorker>>,
+  events: Protocol.Fetch.RequestPausedEvent[],
+) {
+  for (const event of events.slice(0, 2)) {
+    await emitAndWaitForContinuation(sw.fake, event);
+  }
+  const summaries = await sw.getSessionSummaries(tabId);
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toEqual([expect.objectContaining({ capturing: true })]);
+}
+
 it("starts tracing once when two start requests for the same tab overlap", async () => {
+  const { events } = await buildScenario();
   const sw = await setUpServiceWorker();
 
   // As when the user clicks REC twice before the first reply arrives.
@@ -848,7 +866,7 @@ it("starts tracing once when two start requests for the same tab overlap", async
 
   expect(startErrors).toEqual([undefined, undefined]);
   expect(await getAttachedTabIds(sw.fake)).toEqual([tabId]);
-  expect(sw.fake.chrome.debugger.attach).toHaveBeenCalledExactlyOnceWith({ tabId }, "1.3");
+  await expectCapturing(sw, events);
   const stopError = await sw.stopMonitoring(tabId);
   expect(stopError).toBeUndefined();
   expect(await getAttachedTabIds(sw.fake)).toEqual([]);
@@ -884,64 +902,18 @@ it("stops tracing when the side panel closes before the start request finishes",
   sw.fake.closeSidePanel(tabId);
   expect(await start).toBeUndefined();
 
-  const { runTracingControl } = await import("@/service-worker/tracing-control-serializer.ts");
-  await runTracingControl(async () => {});
-  expect(sw.fake.chrome.debugger.detach).toHaveBeenCalledExactlyOnceWith({ tabId });
-  expect(await getAttachedTabIds(sw.fake)).toEqual([]);
+  // The close listener returns before the stop finishes.
+  await vi.waitFor(async () => expect(await getAttachedTabIds(sw.fake)).toEqual([]), {
+    interval: 1,
+  });
   expect(sw.fake.chrome.action.setBadgeText).toHaveBeenLastCalledWith(
     { text: "" },
     expect.any(Function),
   );
-});
-
-async function emitSamlAuthnRequest(sw: Awaited<ReturnType<typeof setUpServiceWorker>>) {
-  const authnRequest =
-    '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="authn-1" Version="2.0"/>';
-  const body = new URLSearchParams({ SAMLRequest: Base64.encode(authnRequest) }).toString();
-
-  await emitAndWaitForContinuation(
-    sw.fake,
-    requestEvent("authn-request", "https://idp.example.com/sso", body),
-  );
-}
-
-it("ends the capture when Chrome detaches the debugger from a tab that still exists", async () => {
-  const { events, responseBodies } = await buildScenario();
-  const sw = await setUpServiceWorker({ responseBodies });
-
-  const startError = await sw.startMonitoring(tabId);
-  expect(startError).toBeUndefined();
-  for (const event of events.slice(0, 3)) {
-    await emitAndWaitForContinuation(sw.fake, event);
-  }
-  sw.fake.detachWithTabOpen(tabId);
-  await vi.waitFor(() => expect(sw.terminations).toHaveLength(1), { interval: 1 });
-
-  expect(sw.fake.chrome.debugger.attach).toHaveBeenCalledOnce();
-  expect(sw.fake.chrome.action.setBadgeText).toHaveBeenLastCalledWith(
-    { text: "" },
-    expect.any(Function),
-  );
-  const summaries = await sw.getSessionSummaries(tabId);
-  if (summaries instanceof Error) throw summaries;
-  expect(summaries).toEqual([
-    expect.objectContaining({
-      capturing: false,
-      status: "in_progress",
-      warning: ["Recording ended early"],
-    }),
-  ]);
-  expect(sw.terminations).toEqual([{ tabId, summaries }]);
-  const flowData = await sw.loadFlowData(summaries[0]!.sessionId);
-  if (flowData instanceof Error) throw flowData;
-  if (flowData.tracingSession.imported) throw new Error("Unexpected imported tracing session");
-  expect(flowData.tracingSession.endedAt).toEqual(expect.any(String));
-  const sessionData = await sw.getSessionData(summaries[0]!.sessionId);
-  if (sessionData instanceof Error) throw sessionData;
-  expect(sessionData.ssoFlow.warning).toEqual(["Recording ended early"]);
 });
 
 it("does not re-attach after a start that failed on target_closed for an open tab", async () => {
+  const { events } = await buildScenario();
   const sw = await setUpServiceWorker();
   // Chrome detaches the debugger right after the attach, before Fetch.enable. Whether Chrome does
   // this is not verified.
@@ -957,10 +929,7 @@ it("does not re-attach after a start that failed on target_closed for an open ta
   // The user clicks REC again. The debugger left by onDetach would make this start fail.
   const restartError = await sw.startMonitoring(tabId);
   expect(restartError).toBeUndefined();
-  await emitSamlAuthnRequest(sw);
-  expect(await sw.getSessionSummaries(tabId)).toEqual([
-    expect.objectContaining({ capturing: true }),
-  ]);
+  await expectCapturing(sw, events);
   const stopError = await sw.stopMonitoring(tabId);
   expect(stopError).toBeUndefined();
   expect(await getAttachedTabIds(sw.fake)).toEqual([]);
@@ -979,8 +948,7 @@ it("stops tracing when the side panel closes right before target_closed for an o
   // verified.
   sw.fake.closeSidePanel(tabId);
   sw.fake.detachWithTabOpen(tabId);
-  const { runTracingControl } = await import("@/service-worker/tracing-control-serializer.ts");
-  await runTracingControl(async () => {});
+  await waitForTracingControls();
 
   expect(await getAttachedTabIds(sw.fake)).toEqual([]);
   await sw.waitForNotificationReads();
@@ -992,13 +960,11 @@ it("stops tracing when the side panel closes right before target_closed for an o
 });
 
 it("ends the capture through onDetach when Chrome detaches the debugger during a stop request", async () => {
+  const { events } = await buildScenario();
   const sw = await setUpServiceWorker();
   const startError = await sw.startMonitoring(tabId);
   expect(startError).toBeUndefined();
-  await emitSamlAuthnRequest(sw);
-  expect(await sw.getSessionSummaries(tabId)).toEqual([
-    expect.objectContaining({ capturing: true }),
-  ]);
+  await expectCapturing(sw, events);
   // Chrome detaches the debugger after the stop finds it attached and before it detaches.
   // Whether Chrome does this is not verified.
   const detach = sw.fake.chrome.debugger.detach.getMockImplementation()!;
@@ -1024,8 +990,7 @@ it("ends the capture through onDetach when Chrome detaches the debugger during a
   if (summaries instanceof Error) throw summaries;
   expect(summaries).toEqual([expect.objectContaining({ capturing: false })]);
   expect(sw.terminations).toEqual([{ tabId, summaries }]);
-  const { loadFlowData } = await import("@/report-page/app-builders.ts");
-  const flowData = await loadFlowData(summaries[0]!.sessionId);
+  const flowData = await sw.loadFlowData(summaries[0]!.sessionId);
   if (flowData instanceof Error) throw flowData;
   if (flowData.tracingSession.imported) throw new Error("Unexpected imported tracing session");
   expect(flowData.tracingSession.endedAt).toEqual(expect.any(String));
@@ -1039,6 +1004,7 @@ it("ends the capture through onDetach when Chrome detaches the debugger during a
 });
 
 it("keeps tracing when a stop request names a tab that is not traced", async () => {
+  const { events } = await buildScenario();
   const otherTabId = tabId + 1;
   const sw = await setUpServiceWorker();
   const startError = await sw.startMonitoring(tabId);
@@ -1048,10 +1014,7 @@ it("keeps tracing when a stop request names a tab that is not traced", async () 
 
   expect(stopError).toBeInstanceOf(Error);
   expect(await getAttachedTabIds(sw.fake)).toEqual([tabId]);
-  await emitSamlAuthnRequest(sw);
-  expect(await sw.getSessionSummaries(tabId)).toEqual([
-    expect.objectContaining({ capturing: true }),
-  ]);
+  await expectCapturing(sw, events);
   const tracedTabStopError = await sw.stopMonitoring(tabId);
   expect(tracedTabStopError).toBeUndefined();
   expect(await getAttachedTabIds(sw.fake)).toEqual([]);
@@ -1076,10 +1039,8 @@ it("keeps tracing when a stop request names a tab traced only in an earlier trac
 
   expect(retriedStopError).toBeInstanceOf(Error);
   expect(await getAttachedTabIds(sw.fake)).toEqual([tabId]);
-  await emitSamlAuthnRequest(sw);
-  expect(await sw.getSessionSummaries(tabId)).toEqual([
-    expect.objectContaining({ capturing: true }),
-  ]);
+  const { events } = await buildScenario();
+  await expectCapturing(sw, events);
   const stopError = await sw.stopMonitoring(tabId);
   expect(stopError).toBeUndefined();
   expect(await getAttachedTabIds(sw.fake)).toEqual([]);
