@@ -71,8 +71,8 @@ function makeSamlLog(id: string, type: SamlLog["type"], httpMessageId: string): 
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(console, "info").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info");
+  vi.spyOn(console, "warn");
 });
 
 describe("buildHttpMessageRecord", () => {

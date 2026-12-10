@@ -8,11 +8,14 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
+      silent: "passed-only",
+      slowTestThreshold: 1000,
       coverage: {
         provider: "v8",
         exclude: [
           "src/side-panel/index.tsx",
           "tests/browser/lib/*",
+          "src/test-support/**",
           ...coverageConfigDefaults.exclude,
         ],
       },

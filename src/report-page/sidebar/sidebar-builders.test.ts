@@ -53,8 +53,8 @@ function makeResponse(url: string, statusCode: number, method = "GET"): HttpMess
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(console, "info").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info");
+  vi.spyOn(console, "warn");
 });
 
 //

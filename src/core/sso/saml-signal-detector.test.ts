@@ -4,7 +4,7 @@
  */
 
 import { Base64 } from "js-base64";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type HttpRequest, type HttpResponse } from "@/core/http/http-message.ts";
 import {
   detectSamlSignalFromHttpRequest,
@@ -272,7 +272,6 @@ describe("detectSamlSignal", () => {
     });
 
     it("returns undefined when Location header is missing", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
       const response = makeResponse({
         statusCode: 302,
         headers: [{ name: "Date", value: DATE_HEADER_VALUE }],
@@ -281,7 +280,6 @@ describe("detectSamlSignal", () => {
       const result = await detectSamlSignalFromHttpResponse(response, makeRequest());
 
       expect(result).toBeUndefined();
-      vi.restoreAllMocks();
     });
 
     it("returns undefined when Location has no SAMLRequest parameter", async () => {

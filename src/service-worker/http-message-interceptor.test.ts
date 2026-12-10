@@ -44,7 +44,7 @@ const savedHttpRequest = {
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "warn");
   vi.mocked(getOngoingTracingSessionId).mockReset().mockResolvedValue("tracing-session-1");
   vi.mocked(findHttpRequestByFetchRequestId).mockReset().mockResolvedValue(savedHttpRequest);
   eventListeners.length = 0;

@@ -126,7 +126,6 @@ describe("findAllTracingLifecycleEvents", () => {
   });
 
   it("filters out values that are not events", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
     const event = newTracingStartedEvent();
     const key = `{"id":"${event.id}","kind":"event","type":"TracingStarted"}`;
     const brokenKey = '{"id":"broken","kind":"event","type":"TabTracingStarted","tabId":1}';

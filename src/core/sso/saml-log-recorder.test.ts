@@ -119,7 +119,7 @@ describe("recordSamlLog", () => {
   });
 
   it("skips the UnauthenticatedResourceRequest log when the paired request is missing", async () => {
-    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, "warn");
 
     await recordSamlLog(
       "tracing-session-1",

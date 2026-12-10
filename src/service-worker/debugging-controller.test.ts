@@ -29,7 +29,7 @@ const detach = vi.fn();
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "warn");
   detachListeners.length = 0;
   sendCommand.mockReset();
   getTargets.mockReset().mockResolvedValue([]);
