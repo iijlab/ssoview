@@ -666,6 +666,164 @@ it("keeps two flows distinct in one ongoing tracing session", async () => {
   expect(stopError).toBeUndefined();
 });
 
+async function buildScenarioWithIdpLoginPage() {
+  const { events, responseBodies } = await buildScenario();
+  const [resource, resourceResponse, login, loginResponse, assertion, assertionResponse] = events;
+  const credentials = requestEvent(
+    "credentials",
+    "https://idp.example.com/login-actions",
+    "username=user&password=pass",
+  );
+  const loginPageHtml =
+    '<form method="post" action="/login-actions"><input name="username"></form>';
+  responseBodies.set(credentials.requestId, responseBodies.get(login!.requestId)!);
+  responseBodies.set(login!.requestId, { body: loginPageHtml, base64Encoded: false });
+
+  return {
+    events: [
+      resource!,
+      resourceResponse!,
+      login!,
+      loginResponse!,
+      credentials,
+      { ...loginResponse!, requestId: credentials.requestId, request: credentials.request },
+      assertion!,
+      assertionResponse!,
+    ],
+    responseBodies,
+    loginPageHtml,
+  };
+}
+
+it("keeps a login page paired with its AuthnRequest through export, import and delete", async () => {
+  const {
+    events: loginPageEvents,
+    responseBodies,
+    loginPageHtml,
+  } = await buildScenarioWithIdpLoginPage();
+
+  const sw = await setUpServiceWorker({ responseBodies });
+  const startError = await sw.startMonitoring(tabId);
+  expect(startError).toBeUndefined();
+  for (const event of loginPageEvents) {
+    await emitAndWaitForContinuation(sw.fake, event);
+    await sw.waitForNotificationReads();
+  }
+  const stopError = await sw.stopMonitoring(tabId);
+  expect(stopError).toBeUndefined();
+
+  const summaries = await sw.getSessionSummaries(tabId);
+  if (summaries instanceof Error) throw summaries;
+  expect(summaries).toHaveLength(1);
+  const recordedId = summaries[0]!.sessionId;
+
+  async function expectPairedFlow(ssoTraceId: string) {
+    const flowData = await sw.loadFlowData(ssoTraceId);
+    if (flowData instanceof Error) throw flowData;
+    expect(flowData.samlLogs.map((log) => log.type)).toEqual(spInitiatedSamlLogTypes);
+    expect(flowData.httpMessages.map((message) => [message.type, message.url])).toEqual(
+      loginPageEvents.map((event) => [
+        event.responseStatusCode === undefined ? "Request" : "Response",
+        event.request.url,
+      ]),
+    );
+    expect(flowData.httpMessages[3]!.body).toBe(loginPageHtml);
+    for (let index = 0; index < flowData.httpMessages.length; index += 2) {
+      const [request, response] = flowData.httpMessages.slice(index, index + 2);
+      expect(response!.httpTransactionId).toBe(request!.httpTransactionId);
+    }
+    for (const message of flowData.httpMessages) {
+      expect(message.tracingSessionId).toBe(flowData.tracingSession.id);
+    }
+    return flowData;
+  }
+
+  const recorded = await expectPairedFlow(recordedId);
+
+  const { exportSsoFlow } = await import("@/application/export-sso-flow.ts");
+  const { importHttpArchive } = await import("@/application/import-http-archive.ts");
+  const { deleteSsoFlow } = await import("@/application/delete-sso-flow.ts");
+  const httpArchiveJson = await exportSsoFlow(recordedId);
+  if (httpArchiveJson instanceof Error) throw httpArchiveJson;
+  const importedIds = await importHttpArchive(httpArchiveJson);
+  if (importedIds instanceof Error) throw importedIds;
+  expect(importedIds).toHaveLength(1);
+  const imported = await expectPairedFlow(importedIds[0]!);
+  for (const [index, message] of imported.httpMessages.entries()) {
+    expect(message.httpTransactionId).not.toBe(recorded.httpMessages[index]!.httpTransactionId);
+  }
+
+  const deleteError = await deleteSsoFlow(importedIds[0]!);
+  expect(deleteError).toBeUndefined();
+  expect(await sw.loadFlowData(importedIds[0]!)).toBeInstanceOf(Error);
+  const { tracingLifecycleEvents: recordedTracingLifecycleEvents, ...recordedRecords } = recorded;
+  const { tracingLifecycleEvents: remainingTracingLifecycleEvents, ...remainingRecords } =
+    await expectPairedFlow(recordedId);
+  expect(remainingRecords).toEqual(recordedRecords);
+  expect(remainingTracingLifecycleEvents).toEqual(
+    expect.arrayContaining(recordedTracingLifecycleEvents),
+  );
+});
+
+it.each(["sequentially", "concurrently"] as const)(
+  "deletes a shared HTTP transaction once both flows are deleted %s",
+  async (deletion) => {
+    async function encodeSamlRequest(xml: string) {
+      const compressed = new Blob([xml]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      return Base64.fromUint8Array(new Uint8Array(await new Response(compressed).arrayBuffer()));
+    }
+    const proxyUrl = `https://proxy.example.com/sso?${new URLSearchParams({
+      SAMLRequest: await encodeSamlRequest(makeAuthnRequestXml("authn-a")),
+    })}`;
+    const upstreamUrl = `https://idp.example.com/sso?${new URLSearchParams({
+      SAMLRequest: await encodeSamlRequest(makeAuthnRequestXml("authn-b")),
+    })}`;
+    const proxyRequest = requestEvent("proxy", proxyUrl);
+    const proxyResponse = {
+      ...proxyRequest,
+      responseStatusCode: 302,
+      responseHeaders: [{ name: "Location", value: upstreamUrl }],
+    };
+
+    const sw = await setUpServiceWorker();
+    const startError = await sw.startMonitoring(tabId);
+    expect(startError).toBeUndefined();
+    for (const event of [proxyRequest, proxyResponse]) {
+      await emitAndWaitForContinuation(sw.fake, event);
+      await sw.waitForNotificationReads();
+    }
+    const stopError = await sw.stopMonitoring(tabId);
+    expect(stopError).toBeUndefined();
+
+    const summaries = await sw.getSessionSummaries(tabId);
+    if (summaries instanceof Error) throw summaries;
+    expect(summaries).toHaveLength(2);
+    const isHttpMessageKey = (key: string) => key.includes('"kind":"http"');
+    expect((await sw.fake.chrome.storage.session.getKeys()).filter(isHttpMessageKey)).toHaveLength(
+      2,
+    );
+
+    const { deleteSsoFlow } = await import("@/application/delete-sso-flow.ts");
+    const [firstFlow, secondFlow] = summaries;
+    if (deletion === "sequentially") {
+      expect(await deleteSsoFlow(firstFlow!.sessionId)).toBeUndefined();
+      const remaining = await sw.loadFlowData(secondFlow!.sessionId);
+      if (remaining instanceof Error) throw remaining;
+      expect(remaining.httpMessages.map((message) => message.type)).toEqual([
+        "Request",
+        "Response",
+      ]);
+      expect(await deleteSsoFlow(secondFlow!.sessionId)).toBeUndefined();
+    } else {
+      const deleteErrors = await Promise.all(
+        summaries.map((summary) => deleteSsoFlow(summary.sessionId)),
+      );
+      expect(deleteErrors).toEqual([undefined, undefined]);
+    }
+    expect((await sw.fake.chrome.storage.session.getKeys()).filter(isHttpMessageKey)).toEqual([]);
+  },
+);
+
 it("publishes a flow update to the side panel after starting through RPC", async () => {
   const sw = await setUpServiceWorker();
   expect(await sw.startMonitoring(tabId)).toBeUndefined();
