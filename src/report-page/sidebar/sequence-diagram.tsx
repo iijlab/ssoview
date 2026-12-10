@@ -5,7 +5,7 @@
 
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { type SamlLog } from "@/core/sso/saml-log.ts";
-import { getSamlLogTypesByInitiator, type SsoFlow } from "@/core/sso/sso-flow.ts";
+import { getSamlLogTypesByInitiator, type DerivedSsoFlow } from "@/core/sso/sso-flow.ts";
 import {
   type ArrowClickHandler,
   type ContentSectionId,
@@ -32,7 +32,7 @@ const OVERLAY_PADDING_BLOCK = 16;
 
 type SequenceDiagramProps = {
   httpMessageRecord: HttpMessageRecord;
-  ssoFlow: SsoFlow;
+  ssoFlow: DerivedSsoFlow;
   activeSectionId: ContentSectionId;
   onArrowClick: ArrowClickHandler;
 };
@@ -109,6 +109,10 @@ export function SequenceDiagram({
     observer.observe(idpLane);
     return () => observer.disconnect();
   }, [slotTypes]);
+
+  //
+  // Obtain coordinates for laying out SAML messages
+  //
 
   //
   // Obtain coordinates for laying out the user authentication phase

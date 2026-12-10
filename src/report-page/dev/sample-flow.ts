@@ -28,14 +28,12 @@ const sampleAuthnRequestXml = sampleAuthnRequestXmlRaw.trim();
 const samlSuccessResponseXml = samlSuccessResponseXmlRaw.trim();
 const samlFailureResponseXml = samlFailureResponseXmlRaw.trim();
 const samlUnknownResponseXml = samlUnknownResponseXmlRaw.trim();
-
 const samlWeakSignatureResponseXml = samlSuccessResponseXml
   .replace(
     "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
     "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
   )
   .replace("http://www.w3.org/2001/04/xmlenc#sha256", "http://www.w3.org/2000/09/xmldsig#sha1");
-
 // An IdP Initiated Response answers no AuthnRequest, so it has no InResponseTo
 const samlIdpInitiatedResponseXml = samlSuccessResponseXml.replaceAll(
   /\s+InResponseTo="[^"]*"/g,
@@ -45,6 +43,13 @@ const samlIdpInitiatedResponseXml = samlSuccessResponseXml.replaceAll(
 const sampleSsoTraceId = "sso-trace-sample";
 const sampleTracingSessionId = "tracing-session-sample";
 
+/**
+ * Build a sample SSO flow with the production SAML detection.
+ *
+ * @param sample - The `sample` URL parameter of the report page, such as `failure`, `missing-3,4`, or `recording-ended-early`
+ * @param samlResponseXml - A SAML Response to send instead of the one the sample chooses
+ * @param samlAuthnRequestXml - An AuthnRequest to send instead of the sample one
+ */
 export async function buildSampleFlowData(
   sample: string | null,
   samlResponseXml?: string,

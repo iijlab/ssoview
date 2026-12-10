@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type HttpMessage } from "@/core/http/http-message.ts";
-import { type SsoFlow } from "@/core/sso/sso-flow.ts";
+import { type DerivedSsoFlow } from "@/core/sso/sso-flow.ts";
 import {
   buildAuthnRequestDetails,
   buildHttpMessageDetails,
@@ -22,13 +22,12 @@ afterEach(() => {
 // Helpers
 //
 
-function makeSsoFlow(overrides: Partial<SsoFlow> = {}): SsoFlow {
+function makeSsoFlow(overrides: Partial<DerivedSsoFlow> = {}): DerivedSsoFlow {
   return {
     id: "sso-flow-1",
     protocol: "saml",
     imported: false,
     live: false,
-    warning: [],
     missingSamlLogTypes: [],
     ...overrides,
   };
