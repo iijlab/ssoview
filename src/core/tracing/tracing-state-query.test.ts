@@ -173,8 +173,24 @@ describe("getRecordedTabTracings", () => {
       newTabTracingStartedEvent(3),
     ]);
 
-    expect(await getRecordedTabTracings()).toEqual([{ tabId: 1 }, { tabId: 3 }]);
+    expect(await getRecordedTabTracings()).toEqual([
+      { tabId: 1, openerTabId: undefined },
+      { tabId: 3, openerTabId: undefined },
+    ]);
     expect(getTargets).not.toHaveBeenCalled();
+  });
+
+  it("returns the opener tab of a tab opened from a traced tab", async () => {
+    vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
+      newTracingStartedEvent(),
+      newTabTracingStartedEvent(1),
+      newTabTracingStartedEvent(2, 1),
+    ]);
+
+    expect(await getRecordedTabTracings()).toEqual([
+      { tabId: 1, openerTabId: undefined },
+      { tabId: 2, openerTabId: 1 },
+    ]);
   });
 
   it("ignores tabs left started in an earlier tracing session", async () => {
@@ -187,7 +203,7 @@ describe("getRecordedTabTracings", () => {
       newTabTracingStartedEvent(2),
     ]);
 
-    expect(await getRecordedTabTracings()).toEqual([{ tabId: 2 }]);
+    expect(await getRecordedTabTracings()).toEqual([{ tabId: 2, openerTabId: undefined }]);
   });
 
   it("returns no tabs after the tracing has stopped", async () => {

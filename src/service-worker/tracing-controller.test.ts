@@ -18,6 +18,7 @@ import {
 } from "@/service-worker/tab-tracing-controller.ts";
 import {
   registerTracingTerminatedHandler,
+  startChildTabTracing,
   startTracing,
   stopTracing,
 } from "./tracing-controller.ts";
@@ -43,7 +44,10 @@ vi.mock("@/service-worker/tab-tracing-controller.ts", () => ({
 // Helpers
 //
 
-type TabTracingTerminatedHandler = (tabId: number) => Promise<void>;
+type TabTracingTerminatedHandler = (
+  tabId: number,
+  openerTabId: number | undefined,
+) => Promise<void>;
 type TracingTerminatedHandler = (tabId: number) => Promise<void>;
 
 beforeEach(() => {
@@ -54,6 +58,7 @@ beforeEach(() => {
   vi.mocked(getOngoingTracingSessionId).mockResolvedValue(undefined);
   vi.mocked(getTracedTabIds).mockResolvedValue([]);
   vi.mocked(isTracing).mockResolvedValue(false);
+  vi.mocked(getRecordedTabTracings).mockResolvedValue([]);
   vi.mocked(startTabTracing).mockResolvedValue(undefined);
   vi.mocked(stopTabTracing).mockResolvedValue(undefined);
 });
@@ -73,6 +78,10 @@ function registerAndGetHandler(
 function savedEventTypes(): string[] {
   return vi.mocked(saveTracingLifecycleEvent).mock.calls.map(([event]) => event.type);
 }
+
+const parentTab = { tabId: 1, openerTabId: undefined };
+const childTab = { tabId: 2, openerTabId: 1 };
+const secondChildTab = { tabId: 3, openerTabId: 1 };
 
 //
 // Tests
@@ -149,7 +158,7 @@ describe("startTracing", () => {
 
 describe("stopTracing", () => {
   beforeEach(() => {
-    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1 }]);
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
   });
 
   it("saves a TracingStopped event after stopping tab tracing", async () => {
@@ -166,13 +175,67 @@ describe("stopTracing", () => {
   });
 
   it("returns an error and stops nothing when the tab is not traced", async () => {
-    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 2 }]);
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 2, openerTabId: undefined }]);
 
     const result = await stopTracing(1);
 
     expect(result).toBeInstanceOf(Error);
     expect(stopTabTracing).not.toHaveBeenCalled();
     expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+  });
+
+  it("returns an error and stops nothing when the tab is a child of the traced tab", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
+
+    const result = await stopTracing(2);
+
+    expect(result).toBeInstanceOf(Error);
+    expect(stopTabTracing).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+  });
+
+  it("stops the child tabs before the parent tab", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
+
+    const result = await stopTracing(1);
+
+    expect(result).toBeUndefined();
+    expect(vi.mocked(stopTabTracing).mock.calls).toEqual([[2], [1]]);
+    expect(savedEventTypes()).toEqual(["TracingStopped"]);
+  });
+
+  it("stops the parent tab even when a child tab cannot be stopped", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
+    vi.mocked(stopTabTracing).mockResolvedValueOnce(new Error("error"));
+
+    const result = await stopTracing(1);
+
+    expect(result).toBeUndefined();
+    expect(vi.mocked(stopTabTracing).mock.calls).toEqual([[2], [1]]);
+    expect(savedEventTypes()).toEqual(["TracingStopped"]);
+    expect(console.warn).toHaveBeenCalled();
+  });
+
+  it("stops the other child tabs when one child tab cannot be stopped", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab, secondChildTab]);
+    vi.mocked(stopTabTracing).mockResolvedValueOnce(new Error("error"));
+
+    const result = await stopTracing(1);
+
+    expect(result).toBeUndefined();
+    expect(vi.mocked(stopTabTracing).mock.calls).toEqual([[2], [3], [1]]);
+    expect(savedEventTypes()).toEqual(["TracingStopped"]);
+  });
+
+  it("stops the child tabs it found even when the record cannot be read again", async () => {
+    vi.mocked(getRecordedTabTracings)
+      .mockResolvedValueOnce([parentTab, childTab])
+      .mockResolvedValue(new Error("error"));
+
+    const result = await stopTracing(1);
+
+    expect(result).toBeUndefined();
+    expect(vi.mocked(stopTabTracing).mock.calls).toEqual([[2], [1]]);
   });
 
   it("returns the error and stops nothing when the traced tabs cannot be read", async () => {
@@ -212,7 +275,7 @@ describe("registerTracingTerminatedHandler", () => {
     const onTracingTerminated = vi.fn();
     const handler = registerAndGetHandler(onTracingTerminated);
 
-    await handler(1);
+    await handler(1, undefined);
 
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ type: "TracingStopped" }),
@@ -228,9 +291,129 @@ describe("registerTracingTerminatedHandler", () => {
     const onTracingTerminated = vi.fn();
     const handler = registerAndGetHandler(onTracingTerminated);
 
-    await handler(1);
+    await handler(1, undefined);
 
     expect(onTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
     expect(console.warn).toHaveBeenCalled();
+  });
+
+  it("only stops the child tabs when the parent tab ends", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([childTab, secondChildTab]);
+    const onTracingTerminated = vi.fn();
+    const handler = registerAndGetHandler(onTracingTerminated);
+
+    await handler(1, undefined);
+
+    expect(vi.mocked(stopTabTracing).mock.calls).toEqual([[2], [3]]);
+    expect(savedEventTypes()).toEqual(["TracingStopped"]);
+    expect(onTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("stops the other child tabs when one child tab cannot be stopped", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([childTab, secondChildTab]);
+    vi.mocked(stopTabTracing).mockResolvedValueOnce(new Error("error"));
+    const onTracingTerminated = vi.fn();
+    const handler = registerAndGetHandler(onTracingTerminated);
+
+    await handler(1, undefined);
+
+    expect(vi.mocked(stopTabTracing).mock.calls).toEqual([[2], [3]]);
+    expect(savedEventTypes()).toEqual(["TracingStopped"]);
+    expect(onTracingTerminated).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("neither stops the tracing nor reports it when a child tab ends", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
+    const onTracingTerminated = vi.fn();
+    const handler = registerAndGetHandler(onTracingTerminated);
+
+    await handler(2, 1);
+
+    expect(stopTabTracing).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+    expect(onTracingTerminated).not.toHaveBeenCalled();
+  });
+});
+
+describe("startChildTabTracing", () => {
+  it("starts tab tracing for a tab that the parent tab opened", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
+    vi.mocked(getTracedTabIds).mockResolvedValue([1]);
+
+    const result = await startChildTabTracing(2, 1);
+
+    expect(result).toBeUndefined();
+    expect(startTabTracing).toHaveBeenCalledExactlyOnceWith(2, 1);
+  });
+
+  it("ignores a tab that a child tab opened", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
+
+    const result = await startChildTabTracing(3, 2);
+
+    expect(result).toBeUndefined();
+    expect(startTabTracing).not.toHaveBeenCalled();
+  });
+
+  it("ignores a tab that an untraced tab opened", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
+
+    const result = await startChildTabTracing(3, 9);
+
+    expect(result).toBeUndefined();
+    expect(startTabTracing).not.toHaveBeenCalled();
+  });
+
+  it("ignores a tab that is already recorded", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
+
+    const result = await startChildTabTracing(2, 1);
+
+    expect(result).toBeUndefined();
+    expect(startTabTracing).not.toHaveBeenCalled();
+  });
+
+  it("ignores every tab when no tab is traced", async () => {
+    const result = await startChildTabTracing(2, 1);
+
+    expect(result).toBeUndefined();
+    expect(startTabTracing).not.toHaveBeenCalled();
+  });
+
+  it("returns the error when the tab tracing cannot be started", async () => {
+    const error = new Error("error");
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
+    vi.mocked(getTracedTabIds).mockResolvedValue([1]);
+    vi.mocked(startTabTracing).mockResolvedValue(error);
+
+    expect(await startChildTabTracing(2, 1)).toBe(error);
+  });
+
+  it("returns the error when the traced tabs cannot be read", async () => {
+    const error = new Error("error");
+    vi.mocked(getRecordedTabTracings).mockResolvedValue(error);
+
+    expect(await startChildTabTracing(2, 1)).toBe(error);
+    expect(startTabTracing).not.toHaveBeenCalled();
+  });
+
+  it("ignores a tab that the parent tab opened after its debugger went away unrecorded", async () => {
+    // The parent tab's start is recorded, but Chrome detached its debugger and the stop was lost.
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
+    vi.mocked(getTracedTabIds).mockResolvedValue([]);
+
+    const result = await startChildTabTracing(2, 1);
+
+    expect(result).toBeUndefined();
+    expect(startTabTracing).not.toHaveBeenCalled();
+  });
+
+  it("returns the error when the debugging state cannot be read", async () => {
+    const error = new Error("error");
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
+    vi.mocked(getTracedTabIds).mockResolvedValue(error);
+
+    expect(await startChildTabTracing(2, 1)).toBe(error);
+    expect(startTabTracing).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,7 @@ import {
 import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import {
   registerTracingTerminatedHandler,
+  startChildTabTracing,
   startTracing,
   stopTracing,
 } from "@/service-worker/tracing-controller.ts";
@@ -71,7 +72,9 @@ function init() {
       const recordedTabTracings = await getRecordedTabTracings();
       if (recordedTabTracings instanceof Error) {
         console.warn("Failed to get tab tracing state:", recordedTabTracings);
-      } else if (recordedTabTracings.some((t) => t.tabId === tabId)) {
+      } else if (
+        recordedTabTracings.some((t) => t.tabId === tabId && t.openerTabId === undefined)
+      ) {
         const stopError = await handleStopTracingCommand(tabId);
         if (stopError) {
           console.warn("Failed to stop tracing:", stopError);
@@ -79,6 +82,21 @@ function init() {
       }
     }),
   );
+
+  chrome.tabs.onCreated.addListener((tab) => {
+    const { id: tabId, openerTabId } = tab;
+    if (tabId === undefined || openerTabId === undefined) {
+      return;
+    }
+    runTracingControl(async () => {
+      const startError = await startChildTabTracing(tabId, openerTabId);
+      if (startError) {
+        console.warn("Failed to start tracing the child tab:", { tabId, error: startError });
+      }
+    }).catch((err) => {
+      console.error("Unexpected error in tabs.onCreated event:", { error: err });
+    });
+  });
 
   if (import.meta.env.MODE === "development") {
     registerDevCommands();

@@ -18,6 +18,8 @@ type DetachListener = (source: chrome.debugger.Debuggee, reason: string) => void
 
 type SidePanelClosedListener = (info: chrome.sidePanel.PanelClosedInfo) => void;
 
+type TabCreatedListener = (tab: { id?: number; openerTabId?: number }) => void;
+
 function toJsonValue(value: unknown): unknown {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
@@ -31,6 +33,11 @@ export function installFakeChrome() {
   const debuggerListeners: DebuggerListener[] = [];
   const detachListeners: DetachListener[] = [];
   const sidePanelClosedListeners: SidePanelClosedListener[] = [];
+  const tabCreatedListeners: TabCreatedListener[] = [];
+  // Tabs opened through openTab. The side panel is open only on the tab the test starts from.
+  const openedTabs = new Set<number>();
+  // Every tab exists until the test closes it.
+  const closedTabs = new Set<number>();
   const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
 
   const fakeChrome = {
@@ -83,6 +90,9 @@ export function installFakeChrome() {
     },
     debugger: {
       attach: vi.fn(async ({ tabId }: { tabId: number }, _version: string) => {
+        if (closedTabs.has(tabId)) {
+          throw new Error(`No tab with given id ${tabId}.`);
+        }
         if (attachedTabs.has(tabId)) {
           throw new Error(`Another debugger is already attached to the tab with id: ${tabId}.`);
         }
@@ -149,6 +159,17 @@ export function installFakeChrome() {
         addListener: (listener: SidePanelClosedListener) => sidePanelClosedListeners.push(listener),
       },
     },
+    tabs: {
+      onCreated: {
+        addListener: (listener: TabCreatedListener) => tabCreatedListeners.push(listener),
+      },
+      get: async (tabId: number) => {
+        if (closedTabs.has(tabId)) {
+          throw new Error(`No tab with id: ${tabId}.`);
+        }
+        return { id: tabId };
+      },
+    },
   };
 
   vi.stubGlobal("chrome", fakeChrome);
@@ -173,7 +194,6 @@ export function installFakeChrome() {
 
   return {
     chrome: fakeChrome,
-    closeSidePanel,
     responseBodies,
     emitRequestPaused(tabId: number, event: Protocol.Fetch.RequestPausedEvent) {
       if (!fetchEnabledTabs.has(tabId) || debuggerListeners.length === 0) {
@@ -183,11 +203,36 @@ export function installFakeChrome() {
         listener({ tabId }, "Fetch.requestPaused", structuredClone(event));
       }
     },
+    closeSidePanel,
+    // A tab opens, as when a page calls window.open or the user opens a link in a new tab.
+    // openerTabId is absent when no tab opened it.
+    openTab(tabId: number, openerTabId?: number) {
+      openedTabs.add(tabId);
+      for (const listener of tabCreatedListeners) {
+        listener({ id: tabId, ...(openerTabId === undefined ? {} : { openerTabId }) });
+      }
+    },
+    // The user closes the tab while its side panel is open. Like Chrome, sidePanel.onClosed
+    // fires before onDetach.
+    closeTab(tabId: number, { sidePanelOpen = !openedTabs.has(tabId) } = {}) {
+      closedTabs.add(tabId);
+      if (sidePanelOpen) {
+        closeSidePanel(tabId);
+      }
+      detachFromOutside(tabId, "target_closed");
+    },
     // Chrome detaches the debugger with target_closed although the tab still exists. In Chrome,
     // navigating the tab to a chrome:// page, or a frame of another extension starting to load,
     // does this.
     detachWithTabOpen(tabId: number) {
       detachFromOutside(tabId, "target_closed");
+    },
+    // The user detaches the debugger from the banner Chrome shows. Like Chrome, this detaches
+    // every tab the extension is debugging.
+    cancelDebugger() {
+      for (const tabId of [...attachedTabs]) {
+        detachFromOutside(tabId, "canceled_by_user");
+      }
     },
   };
 }

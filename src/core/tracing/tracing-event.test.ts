@@ -34,6 +34,16 @@ describe("factory functions", () => {
     expect(event.tabId).toBe(42);
   });
 
+  it("creates a TabTracingStartedEvent with the opener tab ID", () => {
+    const event = newTabTracingStartedEvent(42, 7);
+    expect(event.openerTabId).toBe(7);
+    expect(isTracingLifecycleEvent(event)).toBe(true);
+  });
+
+  it("creates a TabTracingStartedEvent without the opener tab ID key for the parent tab", () => {
+    expect("openerTabId" in newTabTracingStartedEvent(42)).toBe(false);
+  });
+
   it("creates a TabTracingStoppedEvent with the tab ID", () => {
     const event = newTabTracingStoppedEvent(42);
     expect(event.type).toBe("TabTracingStopped");
@@ -158,6 +168,11 @@ describe("isTracingLifecycleEvent", () => {
 
   it("returns false when the tab ID is not a number", () => {
     const event = { ...newTabTracingStartedEvent(1), tabId: "1" };
+    expect(isTracingLifecycleEvent(event)).toBe(false);
+  });
+
+  it("returns false when the opener tab ID is not a number", () => {
+    const event = { ...newTabTracingStartedEvent(1), openerTabId: "1" };
     expect(isTracingLifecycleEvent(event)).toBe(false);
   });
 });

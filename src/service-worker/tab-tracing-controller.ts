@@ -16,14 +16,19 @@ import {
 } from "@/service-worker/debugging-controller.ts";
 
 export function registerTabTracingTerminatedHandler(
-  onTabTracingTerminated: (tabId: number) => Promise<void>,
+  onTabTracingTerminated: (tabId: number, openerTabId: number | undefined) => Promise<void>,
 ): void {
   registerDebuggingTerminatedHandler(async (tabId) => {
     const recordedTabTracings = await getRecordedTabTracings();
+    let openerTabId: number | undefined;
     if (recordedTabTracings instanceof Error) {
       console.warn("Failed to get the recorded tab tracings:", { error: recordedTabTracings });
-    } else if (!recordedTabTracings.some((t) => t.tabId === tabId)) {
-      return;
+    } else {
+      const recordedTabTracing = recordedTabTracings.find((t) => t.tabId === tabId);
+      if (recordedTabTracing === undefined) {
+        return;
+      }
+      openerTabId = recordedTabTracing.openerTabId;
     }
 
     const saveError = await saveTracingLifecycleEvent(newTabTracingStoppedEvent(tabId));
@@ -31,12 +36,12 @@ export function registerTabTracingTerminatedHandler(
       console.warn("Failed to save the tab tracing stopped event:", { error: saveError });
     }
 
-    await onTabTracingTerminated(tabId);
+    await onTabTracingTerminated(tabId, openerTabId);
   });
 }
 
-export async function startTabTracing(tabId: number): Promise<void | Error> {
-  const saveError = await saveTracingLifecycleEvent(newTabTracingStartedEvent(tabId));
+export async function startTabTracing(tabId: number, openerTabId?: number): Promise<void | Error> {
+  const saveError = await saveTracingLifecycleEvent(newTabTracingStartedEvent(tabId, openerTabId));
   if (saveError) {
     return saveError;
   }
