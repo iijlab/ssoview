@@ -3,12 +3,12 @@
  * @license BSD-3-Clause
  */
 
-import { type SsoFlow } from "@/core/sso/sso-flow.ts";
+import { type DerivedSsoFlow } from "@/core/sso/sso-flow.ts";
 import { type SamlSectionId } from "@/report-page/common/types.ts";
 import { type RecordedSamlLegs, type SamlOverlay } from "@/report-page/sidebar/sidebar-builders.ts";
 
 type SamlArrowProps = {
-  ssoFlow: SsoFlow;
+  ssoFlow: DerivedSsoFlow;
   sectionId: SamlSectionId;
   samlOverlay: SamlOverlay;
   containerWidth: number;

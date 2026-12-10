@@ -10,7 +10,7 @@ import {
   parseSamlpAuthnRequestXml,
   parseSamlpResponseXml,
 } from "@/core/sso/saml-xml-parser.ts";
-import { type SsoFlow, type SsoFlowInitiator } from "@/core/sso/sso-flow.ts";
+import { type DerivedSsoFlow, type SsoFlowInitiator } from "@/core/sso/sso-flow.ts";
 import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
 //
@@ -31,7 +31,7 @@ type SessionData = {
 };
 
 export function buildSessionData(
-  ssoFlow: SsoFlow,
+  ssoFlow: DerivedSsoFlow,
   authnRequestXml?: string,
   responseXml?: string,
 ): SessionData {
@@ -127,7 +127,7 @@ type SessionResult = {
 };
 
 export function buildSessionResult(
-  ssoFlow: SsoFlow,
+  ssoFlow: DerivedSsoFlow,
   _authnRequestXml?: string,
   responseXml?: string,
 ): SessionResult {

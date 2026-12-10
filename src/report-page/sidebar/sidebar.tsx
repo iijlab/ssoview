@@ -3,7 +3,7 @@
  * @license BSD-3-Clause
  */
 
-import { type SsoFlow } from "@/core/sso/sso-flow.ts";
+import { type DerivedSsoFlow } from "@/core/sso/sso-flow.ts";
 import {
   type ArrowClickHandler,
   type ContentSectionId,
@@ -14,7 +14,7 @@ import { SequenceDiagram } from "./sequence-diagram.tsx";
 
 type SidebarProps = {
   httpMessageRecord: HttpMessageRecord;
-  ssoFlow: SsoFlow;
+  ssoFlow: DerivedSsoFlow;
   activeSectionId: ContentSectionId;
   onLogoClick: () => void;
   onArrowClick: ArrowClickHandler;
