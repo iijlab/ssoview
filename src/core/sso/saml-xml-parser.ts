@@ -94,7 +94,9 @@ export type SamlpAuthnRequest = SamlpRequestAbstract & {
   $forceAuthn?: string | Error;
   $isPassive?: string | Error;
   $protocolBinding?: XsAnyUri | Error;
+  $assertionConsumerServiceIndex?: string | Error;
   $assertionConsumerServiceUrl?: string | Error;
+  $attributeConsumingServiceIndex?: string | Error;
   $providerName?: string | Error;
   $destination?: XsAnyUri | Error;
 };
@@ -132,7 +134,9 @@ function toSamlpAuthnRequest(elem: Record<string, unknown>): SamlpAuthnRequest {
     "@_ForceAuthn",
     "@_IsPassive",
     "@_ProtocolBinding",
+    "@_AssertionConsumerServiceIndex",
     "@_AssertionConsumerServiceURL",
+    "@_AttributeConsumingServiceIndex",
     "@_ProviderName",
     "@_Destination",
   ]);
@@ -147,7 +151,9 @@ function toSamlpAuthnRequest(elem: Record<string, unknown>): SamlpAuthnRequest {
     $forceAuthn: getStringAttr(elem, "@_ForceAuthn"),
     $isPassive: getStringAttr(elem, "@_IsPassive"),
     $protocolBinding: getStringAttr(elem, "@_ProtocolBinding"),
+    $assertionConsumerServiceIndex: getStringAttr(elem, "@_AssertionConsumerServiceIndex"),
     $assertionConsumerServiceUrl: getStringAttr(elem, "@_AssertionConsumerServiceURL"),
+    $attributeConsumingServiceIndex: getStringAttr(elem, "@_AttributeConsumingServiceIndex"),
     $providerName: getStringAttr(elem, "@_ProviderName"),
     $destination: getStringAttr(elem, "@_Destination"),
   };
@@ -194,14 +200,16 @@ function toSamlNameId(elem: Record<string, unknown>): SamlNameId {
 // </complexType>
 export type SamlpNameIdPolicy = {
   $format?: XsAnyUri | Error;
+  $spNameQualifier?: string | Error;
   $allowCreate?: string | Error;
 };
 
 function toSamlpNameIdPolicy(elem: Record<string, unknown>): SamlpNameIdPolicy {
-  warnUnhandledKeys("NameIDPolicy", elem, ["@_Format", "@_AllowCreate"]);
+  warnUnhandledKeys("NameIDPolicy", elem, ["@_Format", "@_SPNameQualifier", "@_AllowCreate"]);
 
   return {
     $format: getStringAttr(elem, "@_Format"),
+    $spNameQualifier: getStringAttr(elem, "@_SPNameQualifier"),
     $allowCreate: getStringAttr(elem, "@_AllowCreate"),
   };
 }

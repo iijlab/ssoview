@@ -519,6 +519,42 @@ describe("buildAuthnRequestDetails", () => {
 
     expect(section).toBeUndefined();
   });
+
+  it("shows the AssertionConsumerServiceIndex and AttributeConsumingServiceIndex", () => {
+    const xml = `
+      <samlp:AuthnRequest
+        xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_req1"
+        Version="2.0"
+        IssueInstant="2026-01-01T00:00:00Z"
+        AssertionConsumerServiceIndex="1"
+        AttributeConsumingServiceIndex="2">
+      </samlp:AuthnRequest>
+    `;
+    const result = buildAuthnRequestDetails(xml);
+    const section = findSection(result?.sections, "AuthnRequest");
+
+    expect(findField(section, "AssertionConsumerServiceIndex")).toBe("1");
+    expect(findField(section, "AttributeConsumingServiceIndex")).toBe("2");
+  });
+
+  it("shows the SPNameQualifier of NameIDPolicy", () => {
+    const xml = `
+      <samlp:AuthnRequest
+        xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+        ID="_req1"
+        Version="2.0"
+        IssueInstant="2026-01-01T00:00:00Z">
+        <samlp:NameIDPolicy
+          Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"
+          SPNameQualifier="https://affiliation.example.com"/>
+      </samlp:AuthnRequest>
+    `;
+    const result = buildAuthnRequestDetails(xml);
+    const section = findSection(result?.sections, "NameIDPolicy");
+
+    expect(findField(section, "SPNameQualifier")).toBe("https://affiliation.example.com");
+  });
 });
 
 describe("buildResponseDetails", () => {
