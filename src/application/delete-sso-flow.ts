@@ -3,10 +3,18 @@
  * @license BSD-3-Clause
  */
 
+import { type HttpMessage } from "@/core/http/http-message.ts";
 import { deleteHttpMessages } from "@/core/http/http-message-repository.ts";
-import { deleteSamlLogsBySsoTraceId } from "@/core/sso/saml-log-repository.ts";
+import {
+  deleteSamlLogsBySsoTraceId,
+  findSamlLogsBySsoTraceIds,
+} from "@/core/sso/saml-log-repository.ts";
 import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
-import { deleteSsoTrace, findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
+import {
+  deleteSsoTrace,
+  findAllSsoTraces,
+  findSsoTraceById,
+} from "@/core/sso/sso-trace-repository.ts";
 
 /**
  * Delete all data for a specific SSO flow.
@@ -38,9 +46,35 @@ export async function deleteSsoFlow(ssoTraceId: string): Promise<void | Error> {
     return ssoTraceDeleteError;
   }
 
-  const httpMessageDeleteError = await deleteHttpMessages(httpMessages);
-  if (httpMessageDeleteError) {
-    // HTTP messages don't need to be deleted, so we ignore failures
-    console.warn("Failed to delete HTTP messages:", httpMessageDeleteError);
+  await deleteHttpMessagesNoLongerReferenced(ssoTrace.tracingSessionId, httpMessages);
+}
+
+async function deleteHttpMessagesNoLongerReferenced(
+  tracingSessionId: string,
+  httpMessages: HttpMessage[],
+): Promise<void> {
+  const ssoTraces = await findAllSsoTraces();
+  if (ssoTraces instanceof Error) {
+    console.warn("Failed to find the SSO traces referring to HTTP messages:", ssoTraces);
+    return;
+  }
+
+  const samlLogs = await findSamlLogsBySsoTraceIds(
+    ssoTraces.filter((t) => t.tracingSessionId === tracingSessionId).map((t) => t.id),
+  );
+  if (samlLogs instanceof Error) {
+    console.warn("Failed to find the SAML logs referring to HTTP messages:", samlLogs);
+    return;
+  }
+
+  const referencedHttpMessageIds = new Set(samlLogs.map((l) => l.httpMessageId));
+  const referencedHttpTransactionIds = new Set(
+    httpMessages.filter((m) => referencedHttpMessageIds.has(m.id)).map((m) => m.httpTransactionId),
+  );
+  const deleteError = await deleteHttpMessages(
+    httpMessages.filter((m) => !referencedHttpTransactionIds.has(m.httpTransactionId)),
+  );
+  if (deleteError) {
+    console.warn("Failed to delete HTTP messages:", deleteError);
   }
 }

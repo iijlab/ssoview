@@ -29,6 +29,11 @@ export async function findSamlLogsBySsoTraceId(ssoTraceId: string): Promise<Saml
   return await findSamlLogsBy((k) => k.ssoTraceId === ssoTraceId);
 }
 
+export async function findSamlLogsBySsoTraceIds(ssoTraceIds: string[]): Promise<SamlLog[] | Error> {
+  const ssoTraceIdSet = new Set(ssoTraceIds);
+  return await findSamlLogsBy((k) => ssoTraceIdSet.has(k.ssoTraceId));
+}
+
 async function findSamlLogsBy(
   predicate: (keyFields: SamlLogKeyFields) => boolean,
 ): Promise<SamlLog[] | Error> {
