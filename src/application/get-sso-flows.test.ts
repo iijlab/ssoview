@@ -3,6 +3,7 @@
  * @license BSD-3-Clause
  */
 
+import { Base64 } from "js-base64";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import {
@@ -321,5 +322,46 @@ describe("getSsoFlows on a recording that stopped before the flow completed", ()
     vi.mocked(findHttpMessagesByIds).mockResolvedValue(error);
 
     expect(await getSsoFlows()).toBe(error);
+  });
+});
+
+describe("getSsoFlows on a flow signed with SHA-1", () => {
+  const samlResponseXml = `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="id-2" InResponseTo="id-1" Version="2.0" IssueInstant="2026-01-01T00:00:00Z">
+    <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+      <ds:SignedInfo>
+        <ds:SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+      </ds:SignedInfo>
+    </ds:Signature>
+    <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+  </samlp:Response>`;
+
+  it("warns about the signature algorithm from the HTTP message it reads", async () => {
+    vi.mocked(getTracingSessions).mockResolvedValue([makeTracingSession()]);
+    vi.mocked(findAllSsoTraces).mockResolvedValue([makeSsoTrace()]);
+    vi.mocked(findSamlLogsBySsoTraceId).mockResolvedValue([
+      makeSamlLog({
+        type: "IncomingSamlResponse",
+        httpMessageId: "msg-4",
+        hasInResponseTo: false,
+        samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Success",
+      }),
+      makeSamlLog({
+        type: "OutgoingSamlResponse",
+        httpMessageId: "msg-5",
+        hasInResponseTo: false,
+        samlStatusCode: "urn:oasis:names:tc:SAML:2.0:status:Success",
+      }),
+    ]);
+    mockHttpMessages([
+      {
+        id: "msg-5",
+        type: "Request",
+        method: "POST",
+        url: "https://sp.example.com/saml/acs",
+        body: new URLSearchParams({ SAMLResponse: Base64.encode(samlResponseXml) }).toString(),
+      } as HttpMessage,
+    ]);
+
+    expect(await getSsoFlows()).toMatchObject([{ warning: ["Weak signature algorithm"] }]);
   });
 });

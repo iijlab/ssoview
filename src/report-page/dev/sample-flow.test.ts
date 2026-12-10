@@ -45,6 +45,7 @@ describe("report warnings in sample flows", () => {
   it.each([
     ["recording-ended-early", ["Recording ended early"]],
     ["missing-3", ["Some messages not recorded"]],
+    ["weak-signature", ["Weak signature algorithm"]],
   ] as const)("shows %s in the report warnings", async (sample, warnings) => {
     const sessionData = await buildSessionDataFromFlowData(await buildSampleFlowData(sample));
     if (sessionData instanceof Error) throw sessionData;

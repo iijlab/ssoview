@@ -6,6 +6,8 @@
 import { type SsoFlowWarning } from "@/core/sso/sso-flow.ts";
 
 const ssoFlowWarningDescriptions: Record<SsoFlowWarning, string> = {
+  "Weak signature algorithm":
+    "A signature in the SAML messages uses SHA-1, which is no longer considered secure.",
   "Recording ended early":
     "Recording stopped before this SSO flow finished, because the tab was closed, the debugger was detached, or another extension's frame was loaded in the tab.",
   "Some messages not recorded":

@@ -71,7 +71,7 @@ export async function getSsoFlows(): Promise<SsoFlow[] | Error> {
     const ssoFlow = {
       ...derivedSsoFlow,
       live: ssoTrace.id === ongoingSsoTraceId,
-      warning: deriveSsoFlowWarnings(
+      warning: await deriveSsoFlowWarnings(
         derivedSsoFlow,
         samlLogs,
         httpMessages,

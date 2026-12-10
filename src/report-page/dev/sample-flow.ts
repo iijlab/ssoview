@@ -29,6 +29,13 @@ const samlSuccessResponseXml = samlSuccessResponseXmlRaw.trim();
 const samlFailureResponseXml = samlFailureResponseXmlRaw.trim();
 const samlUnknownResponseXml = samlUnknownResponseXmlRaw.trim();
 
+const samlWeakSignatureResponseXml = samlSuccessResponseXml
+  .replace(
+    "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+    "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
+  )
+  .replace("http://www.w3.org/2001/04/xmlenc#sha256", "http://www.w3.org/2000/09/xmldsig#sha1");
+
 // An IdP Initiated Response answers no AuthnRequest, so it has no InResponseTo
 const samlIdpInitiatedResponseXml = samlSuccessResponseXml.replaceAll(
   /\s+InResponseTo="[^"]*"/g,
@@ -77,7 +84,9 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
         ? samlUnknownResponseXml
         : sample === "idp-initiated"
           ? samlIdpInitiatedResponseXml
-          : samlSuccessResponseXml;
+          : sample === "weak-signature"
+            ? samlWeakSignatureResponseXml
+            : samlSuccessResponseXml;
   const encodedAuthnRequest = await deflateAndBase64Encode(sampleAuthnRequestXml);
   const encodedSamlResponse = base64Encode(samlResponseXml);
 

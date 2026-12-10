@@ -23,7 +23,8 @@ export type SsoFlow = {
   missingSamlLogTypes: SamlLog["type"][];
 };
 
-export type SsoFlowWarning = "Recording ended early" | "Some messages not recorded";
+export type SsoFlowWarning =
+  "Weak signature algorithm" | "Recording ended early" | "Some messages not recorded";
 
 export type DerivedSsoFlow = Omit<SsoFlow, "warning">;
 

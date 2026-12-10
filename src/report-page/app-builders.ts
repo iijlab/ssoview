@@ -60,7 +60,12 @@ export async function buildSessionDataFromFlowData(
   );
   const ssoFlow = {
     ...derivedSsoFlow,
-    warning: deriveSsoFlowWarnings(derivedSsoFlow, samlLogs, httpMessages, tracingLifecycleEvents),
+    warning: await deriveSsoFlowWarnings(
+      derivedSsoFlow,
+      samlLogs,
+      httpMessages,
+      tracingLifecycleEvents,
+    ),
   };
   const authnRequestXml = await getSamlAuthnRequestXml(httpMessageRecord);
   const responseXml = await getSamlResponseXml(httpMessageRecord);
