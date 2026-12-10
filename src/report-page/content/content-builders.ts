@@ -127,10 +127,18 @@ type SessionResult = {
 };
 
 export function buildSessionResult(
-  _ssoFlow: SsoFlow,
+  ssoFlow: SsoFlow,
   _authnRequestXml?: string,
   responseXml?: string,
 ): SessionResult {
+  if (ssoFlow.idpHttpErrorStatusCode !== undefined) {
+    return {
+      status:
+        `HTTP ${ssoFlow.idpHttpErrorStatusCode} ${getHttpStatusText(ssoFlow.idpHttpErrorStatusCode)}`.trimEnd(),
+      description: "The Identity Provider returned an HTTP error instead of a SAML Response.",
+    };
+  }
+
   if (!responseXml) {
     return {
       status: "Unknown",

@@ -4,25 +4,11 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { deriveSsoFlowFromSamlLogs } from "@/core/sso/saml-flow-factory.ts";
-import { type SsoFlow } from "@/core/sso/sso-flow.ts";
-import {
-  buildHttpMessageRecord,
-  getSamlAuthnRequestXml,
-  getSamlResponseXml,
-  loadFlowData,
-} from "@/report-page/app-builders.ts";
-import { type ContentSectionId, type HttpMessageRecord } from "@/report-page/common/types.ts";
+import { getSessionData } from "@/report-page/app-builders.ts";
+import { type ContentSectionId, type SessionData } from "@/report-page/common/types.ts";
 import { Content } from "@/report-page/content/content.tsx";
 import { Sidebar } from "@/report-page/sidebar/sidebar.tsx";
 import "./app.css";
-
-type SessionData = {
-  httpMessageRecord: HttpMessageRecord;
-  ssoFlow: SsoFlow;
-  authnRequestXml?: string;
-  responseXml?: string;
-};
 
 export function App() {
   const [sessionData, setSessionData] = useState<SessionData>();
@@ -32,24 +18,13 @@ export function App() {
       const params = new URLSearchParams(window.location.search);
       const ssoTraceId = params.get("sessionId");
 
-      const flowData = await loadFlowData(ssoTraceId);
-      if (flowData instanceof Error) {
-        console.warn("Failed to load flow data:", { error: flowData });
-        return;
-      }
-      const { ssoTrace, tracingSession, samlLogs, httpMessages } = flowData;
-
-      const httpMessageRecord = buildHttpMessageRecord(samlLogs, httpMessages);
-      if (Object.keys(httpMessageRecord).length === 0) {
-        console.warn("No HTTP messages for the SAML logs");
+      const sessionData = await getSessionData(ssoTraceId);
+      if (sessionData instanceof Error) {
+        console.warn("Failed to get session data:", { error: sessionData });
         return;
       }
 
-      const ssoFlow = deriveSsoFlowFromSamlLogs(ssoTrace, tracingSession, samlLogs);
-      const authnRequestXml = await getSamlAuthnRequestXml(httpMessageRecord);
-      const responseXml = await getSamlResponseXml(httpMessageRecord);
-
-      setSessionData({ httpMessageRecord, ssoFlow, authnRequestXml, responseXml });
+      setSessionData(sessionData);
     };
 
     fetchSessionData();

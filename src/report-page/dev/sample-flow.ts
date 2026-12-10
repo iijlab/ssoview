@@ -12,6 +12,7 @@ import {
   detectSamlSignalFromHttpResponse,
 } from "@/core/sso/saml-signal-detector.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
+import { type TracingLifecycleEvent } from "@/core/tracing/tracing-event.ts";
 import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 import { type FlowData } from "@/report-page/common/types.ts";
 import sampleAuthnRequestXmlRaw from "./authn-request.xml?raw";
@@ -27,6 +28,13 @@ const sampleAuthnRequestXml = sampleAuthnRequestXmlRaw.trim();
 const samlSuccessResponseXml = samlSuccessResponseXmlRaw.trim();
 const samlFailureResponseXml = samlFailureResponseXmlRaw.trim();
 const samlUnknownResponseXml = samlUnknownResponseXmlRaw.trim();
+
+const samlWeakSignatureResponseXml = samlSuccessResponseXml
+  .replace(
+    "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+    "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
+  )
+  .replace("http://www.w3.org/2001/04/xmlenc#sha256", "http://www.w3.org/2000/09/xmldsig#sha1");
 
 // An IdP Initiated Response answers no AuthnRequest, so it has no InResponseTo
 const samlIdpInitiatedResponseXml = samlSuccessResponseXml.replaceAll(
@@ -59,7 +67,13 @@ export async function buildSampleFlowData(sample: string | null): Promise<FlowDa
     endedAt: "2004-12-05T09:22:06.000Z",
   };
 
-  return { ssoTrace, tracingSession, samlLogs, httpMessages };
+  return {
+    ssoTrace,
+    tracingSession,
+    samlLogs,
+    httpMessages,
+    tracingLifecycleEvents: buildSampleTracingLifecycleEvents(sample, httpMessages),
+  };
 }
 
 async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessage[]> {
@@ -70,7 +84,9 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
         ? samlUnknownResponseXml
         : sample === "idp-initiated"
           ? samlIdpInitiatedResponseXml
-          : samlSuccessResponseXml;
+          : sample === "weak-signature"
+            ? samlWeakSignatureResponseXml
+            : samlSuccessResponseXml;
   const encodedAuthnRequest = await deflateAndBase64Encode(sampleAuthnRequestXml);
   const encodedSamlResponse = base64Encode(samlResponseXml);
 
@@ -226,6 +242,10 @@ function selectSampleHttpMessages(
     return allHttpMessages.slice(0, Number(stepMatch[1]));
   }
 
+  if (sample === "recording-ended-early") {
+    return allHttpMessages.slice(0, 3);
+  }
+
   // Remove specific steps to simulate missing data (e.g., ?sample=missing-3,4)
   const missingMatch = sample?.match(/^missing-([\d,]+)$/);
   if (missingMatch) {
@@ -234,6 +254,41 @@ function selectSampleHttpMessages(
   }
 
   return allHttpMessages;
+}
+
+function buildSampleTracingLifecycleEvents(
+  sample: string | null,
+  httpMessages: HttpMessage[],
+): TracingLifecycleEvent[] {
+  const lastHttpMessage = httpMessages.at(-1);
+  const tabId = lastHttpMessage?.tabId;
+  if (sample !== "recording-ended-early" || lastHttpMessage === undefined || tabId === undefined) {
+    return [];
+  }
+
+  return [
+    { id: "event-001", recordedAt: "2004-12-05T09:21:57.000Z", type: "TracingStarted" },
+    {
+      id: "event-002",
+      recordedAt: "2004-12-05T09:21:57.000Z",
+      type: "TabTracingStarted",
+      tabId,
+    },
+    {
+      id: "event-003",
+      recordedAt: "2004-12-05T09:21:57.000Z",
+      type: "DebuggingStarted",
+      tabId,
+    },
+    {
+      id: "event-004",
+      recordedAt: lastHttpMessage.observedAt,
+      type: "DebuggingStopped",
+      tabId,
+      detachedBy: "chrome",
+      detachReason: "target_closed",
+    },
+  ];
 }
 
 async function buildSampleSamlLogs(

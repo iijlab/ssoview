@@ -29,6 +29,7 @@ function makeSsoFlow(overrides: Partial<SsoFlow> = {}): SsoFlow {
     imported: false,
     live: false,
     warning: [],
+    missingSamlLogTypes: [],
     ...overrides,
   };
 }
@@ -338,6 +339,25 @@ describe("buildSessionData", () => {
 });
 
 describe("buildSessionResult", () => {
+  it("shows the HTTP error that the IdP returned instead of a SAML Response", () => {
+    const result = buildSessionResult(
+      makeSsoFlow({ status: "failed", idpHttpErrorStatusCode: 400 }),
+    );
+
+    expect(result).toEqual({
+      status: "HTTP 400 Bad Request",
+      description: "The Identity Provider returned an HTTP error instead of a SAML Response.",
+    });
+  });
+
+  it("shows only the number of an HTTP error without a known reason phrase", () => {
+    const result = buildSessionResult(
+      makeSsoFlow({ status: "failed", idpHttpErrorStatusCode: 599 }),
+    );
+
+    expect(result.status).toBe("HTTP 599");
+  });
+
   it("returns Unknown when no responseXml is provided", () => {
     const result = buildSessionResult(makeSsoFlow());
 

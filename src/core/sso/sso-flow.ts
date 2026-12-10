@@ -17,9 +17,16 @@ export type SsoFlow = {
   idp?: string;
   initiator?: SsoFlowInitiator;
   status?: SsoFlowStatus;
+  idpHttpErrorStatusCode?: number;
   action?: string;
-  warning: string[];
+  warning: SsoFlowWarning[];
+  missingSamlLogTypes: SamlLog["type"][];
 };
+
+export type SsoFlowWarning =
+  "Weak signature algorithm" | "Recording ended early" | "Some messages not recorded";
+
+export type DerivedSsoFlow = Omit<SsoFlow, "warning">;
 
 type SsoProtocol = "saml" | "oidc";
 
