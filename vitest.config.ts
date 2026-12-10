@@ -2,6 +2,8 @@ import { coverageConfigDefaults, defineConfig, mergeConfig } from "vitest/config
 import viteConfig from "./vite.config.ts";
 import { playwright } from "@vitest/browser-playwright";
 
+const timeZoneWithHalfHourOffset = "Asia/Kolkata";
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -19,6 +21,7 @@ export default mergeConfig(
           test: {
             name: "node",
             include: ["src/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+            env: { TZ: timeZoneWithHalfHourOffset },
           },
           extends: true,
         },

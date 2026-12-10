@@ -378,7 +378,10 @@ describe("buildSessionResult", () => {
     const result = buildSessionResult(makeSsoFlow(), undefined, responseXml);
 
     expect(result.status).toBe("Success");
-    expect(result.description).toContain("successfully");
+    expect(result.description).toBe(
+      "The Identity Provider returned a Response with the status code Success.",
+    );
+    expect(result.description).not.toMatch(/AuthnRequest|valid/);
   });
 
   it("returns combined status with sub-status code when StatusCode is not Success", () => {

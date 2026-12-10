@@ -45,8 +45,16 @@ const samlIdpInitiatedResponseXml = samlSuccessResponseXml.replaceAll(
 const sampleSsoTraceId = "sso-trace-sample";
 const sampleTracingSessionId = "tracing-session-sample";
 
-export async function buildSampleFlowData(sample: string | null): Promise<FlowData> {
-  const allHttpMessages = await buildSampleHttpMessages(sample);
+export async function buildSampleFlowData(
+  sample: string | null,
+  samlResponseXml?: string,
+  samlAuthnRequestXml?: string,
+): Promise<FlowData> {
+  const allHttpMessages = await buildSampleHttpMessages(
+    sample,
+    samlResponseXml,
+    samlAuthnRequestXml,
+  );
   const { samlLogs: allSamlLogs, correlationKey } = await buildSampleSamlLogs(allHttpMessages);
 
   const httpMessages = selectSampleHttpMessages(sample, allHttpMessages);
@@ -76,9 +84,14 @@ export async function buildSampleFlowData(sample: string | null): Promise<FlowDa
   };
 }
 
-async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessage[]> {
+async function buildSampleHttpMessages(
+  sample: string | null,
+  samlResponseXmlOverride: string | undefined,
+  samlAuthnRequestXmlOverride: string | undefined,
+): Promise<HttpMessage[]> {
   const samlResponseXml =
-    sample === "failure"
+    samlResponseXmlOverride ??
+    (sample === "failure"
       ? samlFailureResponseXml
       : sample === "unknown"
         ? samlUnknownResponseXml
@@ -86,8 +99,10 @@ async function buildSampleHttpMessages(sample: string | null): Promise<HttpMessa
           ? samlIdpInitiatedResponseXml
           : sample === "weak-signature"
             ? samlWeakSignatureResponseXml
-            : samlSuccessResponseXml;
-  const encodedAuthnRequest = await deflateAndBase64Encode(sampleAuthnRequestXml);
+            : samlSuccessResponseXml);
+  const encodedAuthnRequest = await deflateAndBase64Encode(
+    samlAuthnRequestXmlOverride ?? sampleAuthnRequestXml,
+  );
   const encodedSamlResponse = base64Encode(samlResponseXml);
 
   const idpSsoUrl = `https://idp.example.org/SAML2/SSO/Redirect?SAMLRequest=${encodeURIComponent(encodedAuthnRequest)}`;
