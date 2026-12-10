@@ -14,6 +14,8 @@ type MessageListener = (
 
 type DebuggerListener = (source: chrome.debugger.Debuggee, method: string, params?: object) => void;
 
+type SidePanelClosedListener = (info: chrome.sidePanel.PanelClosedInfo) => void;
+
 function toJsonValue(value: unknown): unknown {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
@@ -25,6 +27,7 @@ export function installFakeChrome() {
   const fetchEnabledTabs = new Set<number>();
   const messageListeners: MessageListener[] = [];
   const debuggerListeners: DebuggerListener[] = [];
+  const sidePanelClosedListeners: SidePanelClosedListener[] = [];
   const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
 
   const fakeChrome = {
@@ -136,13 +139,25 @@ export function installFakeChrome() {
       setBadgeTextColor: vi.fn((_details: unknown, callback: () => void) => callback()),
       setBadgeBackgroundColor: vi.fn((_details: unknown, callback: () => void) => callback()),
     },
-    sidePanel: { onClosed: { addListener: vi.fn() } },
+    sidePanel: {
+      onClosed: {
+        addListener: (listener: SidePanelClosedListener) => sidePanelClosedListeners.push(listener),
+      },
+    },
   };
 
   vi.stubGlobal("chrome", fakeChrome);
 
+  // The fake delivers onClosed but still routes messages to the panel after it closes.
+  function closeSidePanel(tabId: number) {
+    for (const listener of sidePanelClosedListeners) {
+      listener({ tabId, path: "/side-panel.html", windowId: 1 });
+    }
+  }
+
   return {
     chrome: fakeChrome,
+    closeSidePanel,
     responseBodies,
     emitRequestPaused(tabId: number, event: Protocol.Fetch.RequestPausedEvent) {
       if (!fetchEnabledTabs.has(tabId) || debuggerListeners.length === 0) {

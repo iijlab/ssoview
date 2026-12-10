@@ -6,6 +6,7 @@
 import type Protocol from "devtools-protocol";
 import { Base64 } from "js-base64";
 import { expect, it, vi } from "vitest";
+import type { installFakeChrome } from "@/test-support/fake-chrome.ts";
 import {
   emitAndWaitForContinuation,
   requestEvent,
@@ -83,4 +84,62 @@ it("publishes a flow update to the side panel after starting through RPC", async
   expect(summaries).toEqual([expect.objectContaining({ capturing: true, status: "in_progress" })]);
   expect(sw.updates).toEqual([{ tabId, sessionId: expect.any(String), summaries }]);
   expect(await sw.stopMonitoring(tabId)).toBeUndefined();
+});
+
+async function getAttachedTabIds(fake: ReturnType<typeof installFakeChrome>) {
+  return (await fake.chrome.debugger.getTargets()).map((target) => target.tabId);
+}
+
+it("starts tracing once when two start requests for the same tab overlap", async () => {
+  const sw = await setUpServiceWorker();
+
+  // As when the user clicks REC twice before the first reply arrives.
+  const startErrors = await Promise.all([sw.startMonitoring(tabId), sw.startMonitoring(tabId)]);
+
+  expect(startErrors).toEqual([undefined, undefined]);
+  expect(await getAttachedTabIds(sw.fake)).toEqual([tabId]);
+  expect(sw.fake.chrome.debugger.attach).toHaveBeenCalledExactlyOnceWith({ tabId }, "1.3");
+  const stopError = await sw.stopMonitoring(tabId);
+  expect(stopError).toBeUndefined();
+  expect(await getAttachedTabIds(sw.fake)).toEqual([]);
+});
+
+it("traces only the first tab when start requests for two tabs overlap", async () => {
+  const otherTabId = tabId + 1;
+  const sw = await setUpServiceWorker();
+
+  const startErrors = await Promise.all([
+    sw.startMonitoring(tabId),
+    sw.startMonitoring(otherTabId),
+  ]);
+
+  // The start for the other tab finds the tracing in progress and attaches nothing, yet reports
+  // success and shows the REC badge again. This is the current behavior. The spec does not say
+  // what this start should return.
+  expect(startErrors).toEqual([undefined, undefined]);
+  expect(await getAttachedTabIds(sw.fake)).toEqual([tabId]);
+  expect(sw.fake.chrome.action.setBadgeText.mock.calls.map(([details]) => details)).toEqual([
+    { text: "REC" },
+    { text: "REC" },
+  ]);
+  const stopError = await sw.stopMonitoring(tabId);
+  expect(stopError).toBeUndefined();
+  expect(await getAttachedTabIds(sw.fake)).toEqual([]);
+});
+
+it("stops tracing when the side panel closes before the start request finishes", async () => {
+  const sw = await setUpServiceWorker();
+
+  const start = sw.startMonitoring(tabId);
+  sw.fake.closeSidePanel(tabId);
+  expect(await start).toBeUndefined();
+
+  const { runTracingControl } = await import("@/service-worker/tracing-control-serializer.ts");
+  await runTracingControl(async () => {});
+  expect(sw.fake.chrome.debugger.detach).toHaveBeenCalledExactlyOnceWith({ tabId });
+  expect(await getAttachedTabIds(sw.fake)).toEqual([]);
+  expect(sw.fake.chrome.action.setBadgeText).toHaveBeenLastCalledWith(
+    { text: "" },
+    expect.any(Function),
+  );
 });

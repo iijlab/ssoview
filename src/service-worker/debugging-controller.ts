@@ -8,6 +8,7 @@ import {
   newDebuggingStoppedEvent,
 } from "@/core/tracing/tracing-event.ts";
 import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-repository.ts";
+import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import { isAttached } from "@/shared/chrome-debugger.ts";
 
 // chrome.debugger.DetachReason is an enum, which is not compatible with the callback parameter
@@ -27,14 +28,15 @@ export function registerDebuggingTerminatedHandler(
       return;
     }
 
-    (async (tabId: number) => {
+    const tabId = source.tabId;
+    runTracingControl(async () => {
       const saveError = await saveTracingLifecycleEvent(newDebuggingStoppedEvent(tabId, reason));
       if (saveError) {
         console.warn("Failed to save the debugging stopped event:", { error: saveError });
       }
 
       await onDebuggingTerminated(tabId, reason);
-    })(source.tabId).catch((err) => {
+    }).catch((err) => {
       console.error("Unexpected error in debugger.onDetach event:", { error: err });
     });
   });

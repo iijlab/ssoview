@@ -16,6 +16,7 @@ import {
   registerSidePanelCloseHandler,
   registerSidePanelOpenHandler,
 } from "@/service-worker/side-panel.ts";
+import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import {
   registerTracingTerminatedHandler,
   startTracing,
@@ -23,8 +24,12 @@ import {
 } from "@/service-worker/tracing-controller.ts";
 
 function init() {
-  registerStartTracingCommandHandler(handleStartTracingCommand);
-  registerStopTracingCommandHandler(handleStopTracingCommand);
+  registerStartTracingCommandHandler((tabId) =>
+    runTracingControl(() => handleStartTracingCommand(tabId)),
+  );
+  registerStopTracingCommandHandler((tabId) =>
+    runTracingControl(() => handleStopTracingCommand(tabId)),
+  );
 
   registerHttpInterceptionHandlers(
     async (tabId, httpRequest) => {
@@ -61,17 +66,19 @@ function init() {
   });
 
   registerSidePanelOpenHandler();
-  registerSidePanelCloseHandler(async (tabId) => {
-    const tabTraced = await isTracedTab(tabId);
-    if (tabTraced instanceof Error) {
-      console.warn("Failed to get tab tracing state:", tabTraced);
-    } else if (tabTraced) {
-      const stopError = await handleStopTracingCommand(tabId);
-      if (stopError) {
-        console.warn("Failed to stop monitoring:", stopError);
+  registerSidePanelCloseHandler((tabId) =>
+    runTracingControl(async () => {
+      const tabTraced = await isTracedTab(tabId);
+      if (tabTraced instanceof Error) {
+        console.warn("Failed to get tab tracing state:", tabTraced);
+      } else if (tabTraced) {
+        const stopError = await handleStopTracingCommand(tabId);
+        if (stopError) {
+          console.warn("Failed to stop monitoring:", stopError);
+        }
       }
-    }
-  });
+    }),
+  );
 
   if (import.meta.env.MODE === "development") {
     registerDevCommands();
