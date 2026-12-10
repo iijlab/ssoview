@@ -165,6 +165,17 @@ describe("parseSamlpAuthnRequestXml", () => {
     expect(result.message).toBe("AuthnRequest element not found");
   });
 
+  it.each([
+    ["an unclosed comment", `<AuthnRequest ID="a"><!-- x`],
+    ["an unclosed CDATA section", `<AuthnRequest ID="a"><![CDATA[x`],
+    ["an attribute cut off midway", `<AuthnRequest ID="a" InResponseTo="b`],
+  ])("returns Error instead of throwing for XML with %s", (_, xml) => {
+    const result = parseSamlpAuthnRequestXml(xml);
+    expect(result).toBeInstanceOf(Error);
+    if (!(result instanceof Error)) return;
+    expect(result.message).toBe("Failed to parse XML");
+  });
+
   it("parses Conditions element", () => {
     const xml = `
       <samlp:AuthnRequest
@@ -508,6 +519,17 @@ describe("parseSamlpResponseXml", () => {
     expect(result).toBeInstanceOf(Error);
     if (!(result instanceof Error)) return;
     expect(result.message).toBe("Response element not found");
+  });
+
+  it.each([
+    ["an unclosed comment", `<Response ID="a"><!-- x`],
+    ["an unclosed CDATA section", `<Response ID="a"><![CDATA[x`],
+    ["an attribute cut off midway", `<Response ID="a" InResponseTo="b`],
+  ])("returns Error instead of throwing for XML with %s", (_, xml) => {
+    const result = parseSamlpResponseXml(xml);
+    expect(result).toBeInstanceOf(Error);
+    if (!(result instanceof Error)) return;
+    expect(result.message).toBe("Failed to parse XML");
   });
 
   it("parses Response with sub-status code", () => {

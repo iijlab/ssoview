@@ -12,6 +12,14 @@ type XsDateTime = string;
 type XsAnyUri = string;
 type XsNcName = string;
 
+function parseXml(parser: XMLParser, xml: string): Record<string, unknown> | Error {
+  try {
+    return parser.parse(xml);
+  } catch (err) {
+    return new Error("Failed to parse XML", { cause: err });
+  }
+}
+
 //
 // AuthnRequest
 //
@@ -27,10 +35,13 @@ export function parseSamlpAuthnRequestXml(samlpAuthnRequestXml: string): SamlpAu
     // Always treat elements that may appear multiple times as arrays
     isArray: (name: string) => ["AudienceRestriction", "Audience"].includes(name),
   });
-  const output = parser.parse(samlpAuthnRequestXml);
+  const output = parseXml(parser, samlpAuthnRequestXml);
+  if (output instanceof Error) {
+    return output;
+  }
 
   const authnRequestElem = output["AuthnRequest"];
-  if (!authnRequestElem) {
+  if (!isObject(authnRequestElem)) {
     return new Error("AuthnRequest element not found");
   }
 
@@ -217,10 +228,13 @@ export function parseSamlpResponseXml(samlpResponseXml: string): SamlpResponse |
         "Transform",
       ].includes(name),
   });
-  const output = parser.parse(samlpResponseXml);
+  const output = parseXml(parser, samlpResponseXml);
+  if (output instanceof Error) {
+    return output;
+  }
 
   const responseElem = output["Response"];
-  if (!responseElem) {
+  if (!isObject(responseElem)) {
     return new Error("Response element not found");
   }
 
