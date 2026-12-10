@@ -329,6 +329,23 @@ describe("detectSamlSignal", () => {
       expect(result).toBeInstanceOf(Error);
       expect((result as Error).message).toBe("ID not found in AuthnRequest");
     });
+
+    it("returns Error when AuthnRequest XML is not well-formed", async () => {
+      const encoded = await deflateAndBase64Encode('<samlp:AuthnRequest ID="a"><!-- x');
+      const location = await makeIdpLocationUrl(encoded);
+      const response = makeResponse({
+        statusCode: 302,
+        headers: [
+          { name: "Location", value: location },
+          { name: "Date", value: DATE_HEADER_VALUE },
+        ],
+      });
+
+      const result = await detectSamlSignalFromHttpResponse(response, makeRequest());
+
+      expect(result).toBeInstanceOf(Error);
+      expect((result as Error).message).toBe("Failed to parse XML");
+    });
   });
 
   describe("Step 2: IncomingSamlAuthnRequest (SP issues AuthnRequest via POST Binding)", () => {
@@ -838,6 +855,20 @@ describe("detectSamlSignal", () => {
         correlationKey: RESPONSE_ID,
         samlStatusCode: STATUS_SUCCESS,
       });
+    });
+
+    it("returns Error when SAML Response XML is not well-formed", async () => {
+      const encoded = Base64.encode('<samlp:Response ID="a" InResponseTo="b');
+      const request = makeRequest({
+        url: "https://sp.example.com/acs",
+        method: "POST",
+        body: new URLSearchParams({ SAMLResponse: encoded }).toString(),
+      });
+
+      const result = await detectSamlSignalFromHttpRequest(request);
+
+      expect(result).toBeInstanceOf(Error);
+      expect((result as Error).message).toBe("Failed to parse XML");
     });
 
     it("returns Error when SAML Response XML has no ID", async () => {
