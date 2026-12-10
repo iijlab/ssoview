@@ -66,6 +66,10 @@ export function SessionOverview({ ssoFlow, authnRequestXml, responseXml }: Sessi
                 <td className="px-4 py-3">{sessionData.identityProvider}</td>
               </tr>
               <tr className="border-b border-gray-800 even:bg-gray-800/80">
+                <td className="w-1/3 px-4 py-3 font-semibold text-gray-300">Flow Type</td>
+                <td className="px-4 py-3">{sessionData.flowType}</td>
+              </tr>
+              <tr className="border-b border-gray-800 even:bg-gray-800/80">
                 <td className="w-1/3 px-4 py-3 font-semibold text-gray-300">SAML Version</td>
                 <td className="px-4 py-3">{sessionData.samlVersion}</td>
               </tr>

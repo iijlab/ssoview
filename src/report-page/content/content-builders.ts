@@ -10,7 +10,7 @@ import {
   parseSamlpAuthnRequestXml,
   parseSamlpResponseXml,
 } from "@/core/sso/saml-xml-parser.ts";
-import { type SsoFlow } from "@/core/sso/sso-flow.ts";
+import { type SsoFlow, type SsoFlowInitiator } from "@/core/sso/sso-flow.ts";
 import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
 //
@@ -22,6 +22,7 @@ type SessionData = {
   sessionEndTime: string;
   serviceProvider: string;
   identityProvider: string;
+  flowType: string;
   samlVersion: string;
   samlProfile: string;
   protocolBinding: string;
@@ -99,12 +100,24 @@ export function buildSessionData(
         : "N/A",
     serviceProvider: ssoFlow.sp ?? "N/A",
     identityProvider: ssoFlow.idp ?? "N/A",
+    flowType: getFlowTypeLabel(ssoFlow.initiator),
     samlVersion,
     samlProfile: "Web Browser SSO Profile",
     protocolBinding,
     userId,
     authenticationMethod,
   };
+}
+
+function getFlowTypeLabel(initiator: SsoFlowInitiator | undefined): string {
+  switch (initiator) {
+    case "sp":
+      return "SP-Initiated SSO";
+    case "idp":
+      return "IdP-Initiated SSO";
+    case undefined:
+      return "N/A";
+  }
 }
 
 type SessionResult = {
