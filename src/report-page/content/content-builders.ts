@@ -242,6 +242,8 @@ export function buildAuthnRequestDetails(rawXml: string): SamlMessageDetails | u
   const audienceRestrictions = unwrap(conditions?.audienceRestrictions);
   const audiences = unwrap(audienceRestrictions?.[0]?.audiences);
 
+  const requestedAuthnContext = unwrap(parsed.requestedAuthnContext);
+
   const sections: SamlMessageSection[] = [
     {
       title: "AuthnRequest",
@@ -291,6 +293,16 @@ export function buildAuthnRequestDetails(rawXml: string): SamlMessageDetails | u
           value: unwrap(parsed.$providerName) ?? "",
           description: "Human-readable name of the SP",
         },
+        {
+          name: "AssertionConsumerServiceIndex",
+          value: unwrap(parsed.$assertionConsumerServiceIndex) ?? "",
+          description: "Index of the SP endpoint where the response should be sent",
+        },
+        {
+          name: "AttributeConsumingServiceIndex",
+          value: unwrap(parsed.$attributeConsumingServiceIndex) ?? "",
+          description: "Index of the attribute set the SP requests",
+        },
       ].filter((f) => f.value !== ""),
     },
     {
@@ -316,6 +328,31 @@ export function buildAuthnRequestDetails(rawXml: string): SamlMessageDetails | u
           value: unwrap(unwrap(parsed.nameIdPolicy)?.$allowCreate) ?? "",
           description: "Whether the IdP may create a new identifier",
         },
+        {
+          name: "SPNameQualifier",
+          value: unwrap(unwrap(parsed.nameIdPolicy)?.$spNameQualifier) ?? "",
+          description: "SP or affiliation in whose namespace the identifier is requested",
+        },
+      ].filter((f) => f.value !== ""),
+    },
+    {
+      title: "RequestedAuthnContext",
+      fields: [
+        {
+          name: "Comparison",
+          value: unwrap(requestedAuthnContext?.$comparison) ?? "",
+          description: "How the IdP compares the requested contexts",
+        },
+        ...(unwrap(requestedAuthnContext?.authnContextClassRefs)?.map((r) => ({
+          name: "AuthnContextClassRef",
+          value: unwrap(r.$$content) ?? "",
+          description: "Requested authentication context class, most preferred first",
+        })) ?? []),
+        ...(unwrap(requestedAuthnContext?.authnContextDeclRefs)?.map((r) => ({
+          name: "AuthnContextDeclRef",
+          value: unwrap(r.$$content) ?? "",
+          description: "Requested authentication context declaration, most preferred first",
+        })) ?? []),
       ].filter((f) => f.value !== ""),
     },
     {
