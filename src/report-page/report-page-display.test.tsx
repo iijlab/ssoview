@@ -12,7 +12,9 @@ import { getSamlLogTypesByInitiator } from "@/core/sso/sso-flow.ts";
 import { buildSessionDataFromFlowData } from "@/report-page/app-builders.ts";
 import { type FlowData } from "@/report-page/common/types.ts";
 import { Content } from "@/report-page/content/content.tsx";
+import samlAuthnRequestXmlRaw from "@/report-page/dev/authn-request.xml?raw";
 import samlFailureResponseXmlRaw from "@/report-page/dev/response-failure.xml?raw";
+import samlSuccessResponseXmlRaw from "@/report-page/dev/response-success.xml?raw";
 import { buildSampleFlowData } from "@/report-page/dev/sample-flow.ts";
 import { Sidebar } from "@/report-page/sidebar/sidebar.tsx";
 import {
@@ -20,6 +22,7 @@ import {
   getHttpDetailsNumbers,
   getRowValue,
   getSessionResult,
+  type Scope,
 } from "@/test-support/report-page-screen.ts";
 
 afterEach(cleanup);
@@ -485,5 +488,128 @@ describe("sequence diagram", () => {
 
     expect(getArrowNumbers(sidebar)).toEqual(["1", "2"]);
     expect(sidebar.queryByText("User Authentication")).toBeNull();
+  });
+});
+
+describe("SAML details", () => {
+  function getSamlDetailsXml(content: Scope, heading: string): string {
+    const section = content.getByRole("heading", { level: 2, name: heading }).parentElement!;
+    const xmlHeading = within(section).getByRole("heading", { level: 3, name: "XML" });
+    return xmlHeading.parentElement!.querySelector("code")!.textContent ?? "";
+  }
+
+  const withoutSpaceBetweenTags = (xml: string) => xml.trim().replace(/>\s*</g, "><");
+
+  it("shows a section for each SAML message with the whole XML", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData(null));
+
+    expect(withoutSpaceBetweenTags(getSamlDetailsXml(content, "SAML AuthnRequest"))).toBe(
+      withoutSpaceBetweenTags(samlAuthnRequestXmlRaw),
+    );
+    expect(withoutSpaceBetweenTags(getSamlDetailsXml(content, "SAML Response"))).toBe(
+      withoutSpaceBetweenTags(samlSuccessResponseXmlRaw),
+    );
+  });
+
+  it("shows a SAML message when only one of its two HTTP messages was recorded", async () => {
+    const { content: withoutOutgoing } = await renderReportPage(
+      await buildSampleFlowData("missing-3,5"),
+    );
+    expect(
+      withoutOutgoing.getByRole("heading", { level: 2, name: "SAML AuthnRequest" }),
+    ).toBeTruthy();
+    expect(withoutOutgoing.getByRole("heading", { level: 2, name: "SAML Response" })).toBeTruthy();
+    cleanup();
+
+    const { content: withoutIncoming } = await renderReportPage(
+      await buildSampleFlowData("missing-2,4"),
+    );
+    expect(
+      withoutIncoming.getByRole("heading", { level: 2, name: "SAML AuthnRequest" }),
+    ).toBeTruthy();
+    expect(withoutIncoming.getByRole("heading", { level: 2, name: "SAML Response" })).toBeTruthy();
+  });
+
+  it("shows no section for a SAML message neither of whose HTTP messages was recorded", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData("step3"));
+
+    expect(content.getByRole("heading", { level: 2, name: "SAML AuthnRequest" })).toBeTruthy();
+    expect(content.queryByRole("heading", { level: 2, name: "SAML Response" })).toBeNull();
+  });
+
+  it("keeps elements, attributes, text, CDATA sections and comments as they are while formatting the XML", async () => {
+    const statusMessageXml = "<samlp:StatusMessage>a -></samlp:StatusMessage>";
+    const commentXml = "<!-- x > < y -->";
+    const causeXml = "<Cause><![CDATA[a><b]]></Cause>";
+    const spaceOnlyXml = "<Space> </Space>";
+    const quotedGreaterThanXml = '<Quoted value="1>2"/>';
+    const nonAsciiChildXml = "<子>値</子>";
+    const mixedText = "foo<![CDATA[x]]>bar";
+    const ideographicSpace = "\u3000";
+    const responseXml = samlFailureResponseXmlRaw
+      .trim()
+      .replace(
+        "</samlp:Status>",
+        `${statusMessageXml}${commentXml}<samlp:StatusDetail>${causeXml}${spaceOnlyXml}${quotedGreaterThanXml}<名前>${nonAsciiChildXml}</名前><Mixed>${mixedText}<Child/></Mixed>${ideographicSpace}</samlp:StatusDetail></samlp:Status>`,
+      );
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const xml = getSamlDetailsXml(content, "SAML Response");
+    const lines = xml.split("\n").map((line) => line.trim());
+    expect(lines).toContain(statusMessageXml);
+    expect(lines).toContain(commentXml);
+    expect(lines).toContain(causeXml);
+    expect(lines).toContain(spaceOnlyXml);
+    expect(lines).toContain(quotedGreaterThanXml);
+    expect(lines).toContain("<名前>");
+    expect(lines).toContain(nonAsciiChildXml);
+    expect(lines).toContain(mixedText);
+    expect(xml).toContain(ideographicSpace);
+  });
+
+  it("indents child elements one level deeper than their parent", async () => {
+    const responseXml = samlFailureResponseXmlRaw
+      .trim()
+      .replace(
+        "</samlp:Status>",
+        "<samlp:StatusDetail><Cause>c</Cause></samlp:StatusDetail></samlp:Status>",
+      );
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    const lines = getSamlDetailsXml(content, "SAML Response").split("\n");
+    const indentOf = (text: string) => {
+      const line = lines.find((l) => l.trim() === text)!;
+      return line.length - line.trimStart().length;
+    };
+    const parentIndent = indentOf("<samlp:StatusDetail>");
+    expect(indentOf("<Cause>c</Cause>")).toBe(parentIndent + 2);
+    expect(indentOf("</samlp:StatusDetail>")).toBe(parentIndent);
+    expect(indentOf("<samlp:Status>")).toBeLessThan(parentIndent);
+  });
+
+  it("formats the XML the same way whatever whitespace is between elements", async () => {
+    const { content: asRecorded } = await renderReportPage(
+      await buildSampleFlowData("failure", samlFailureResponseXmlRaw),
+    );
+    const xmlAsRecorded = getSamlDetailsXml(asRecorded, "SAML Response");
+    cleanup();
+
+    const { content: withoutSpace } = await renderReportPage(
+      await buildSampleFlowData("failure", withoutSpaceBetweenTags(samlFailureResponseXmlRaw)),
+    );
+    expect(getSamlDetailsXml(withoutSpace, "SAML Response")).toBe(xmlAsRecorded);
+  });
+
+  it("shows the content of StatusDetail in the XML", async () => {
+    const statusDetailContent = "secret-status-detail";
+    const responseXml = samlFailureResponseXmlRaw
+      .trim()
+      .replace(
+        "</samlp:Status>",
+        `<samlp:StatusDetail><Cause>${statusDetailContent}</Cause></samlp:StatusDetail></samlp:Status>`,
+      );
+    const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
+
+    expect(getSamlDetailsXml(content, "SAML Response")).toContain(statusDetailContent);
   });
 });

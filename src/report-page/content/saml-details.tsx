@@ -63,18 +63,64 @@ export function SamlDetails({ kind, rawXml }: SamlDetailsProps) {
   );
 }
 
+// A CDATA section, a comment, a processing instruction, a declaration, a tag, or the text between them.
+// Quoted attribute values may contain ">".
+const XML_TOKEN =
+  /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!(?:[^>"']|"[^"]*"|'[^']*')*>|<\/?[^\s<>/!?"'=]+(?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</g;
+
+type XmlTokenKind = "start-tag" | "end-tag" | "empty-element-tag" | "character-data" | "markup";
+
+function getXmlTokenKind(token: string): XmlTokenKind {
+  if (token.startsWith("<![CDATA[") || !token.startsWith("<") || token === "<") {
+    return "character-data";
+  } else if (token.startsWith("</")) {
+    return "end-tag";
+  } else if (/^<[^\s<>/!?"'=]/.test(token)) {
+    return token.endsWith("/>") ? "empty-element-tag" : "start-tag";
+  } else {
+    return "markup";
+  }
+}
+
+function skipCharacterData(tokens: string[], start: number): number {
+  let end = start;
+  while (end < tokens.length && getXmlTokenKind(tokens[end]!) === "character-data") {
+    end++;
+  }
+  return end;
+}
+
 function formatXml(xml: string): string {
-  let formatted = "";
-  let indent = "";
-  const tab = "  ";
-  xml.split(/>\s*</).forEach((node) => {
-    if (node.match(/^\/\w/)) {
-      indent = indent.substring(tab.length);
+  const tokens = xml.match(XML_TOKEN) ?? [];
+  const lines: string[] = [];
+  let depth = 0;
+  const indent = () => "  ".repeat(depth);
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    const kind = getXmlTokenKind(token);
+    if (kind === "character-data") {
+      const end = skipCharacterData(tokens, i + 1);
+      const text = tokens.slice(i, end).join("");
+      if (!/^[ \t\r\n]*$/.test(text)) {
+        lines.push(indent() + text);
+      }
+      i = end - 1;
+    } else if (kind === "start-tag") {
+      const end = skipCharacterData(tokens, i + 1);
+      if (end < tokens.length && getXmlTokenKind(tokens[end]!) === "end-tag") {
+        lines.push(indent() + tokens.slice(i, end + 1).join(""));
+        i = end;
+      } else {
+        lines.push(indent() + token);
+        depth++;
+      }
+    } else if (kind === "end-tag") {
+      depth = Math.max(0, depth - 1);
+      lines.push(indent() + token);
+    } else {
+      lines.push(indent() + token);
     }
-    formatted += indent + "<" + node + ">\r\n";
-    if (node.match(/^<?\w[^>]*[^/]$/) && !node.startsWith("?")) {
-      indent += tab;
-    }
-  });
-  return formatted.substring(1, formatted.length - 3);
+  }
+  return lines.join("\n");
 }
