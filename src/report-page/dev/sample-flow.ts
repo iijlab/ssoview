@@ -48,8 +48,13 @@ const sampleTracingSessionId = "tracing-session-sample";
 export async function buildSampleFlowData(
   sample: string | null,
   samlResponseXml?: string,
+  samlAuthnRequestXml?: string,
 ): Promise<FlowData> {
-  const allHttpMessages = await buildSampleHttpMessages(sample, samlResponseXml);
+  const allHttpMessages = await buildSampleHttpMessages(
+    sample,
+    samlResponseXml,
+    samlAuthnRequestXml,
+  );
   const { samlLogs: allSamlLogs, correlationKey } = await buildSampleSamlLogs(allHttpMessages);
 
   const httpMessages = selectSampleHttpMessages(sample, allHttpMessages);
@@ -82,6 +87,7 @@ export async function buildSampleFlowData(
 async function buildSampleHttpMessages(
   sample: string | null,
   samlResponseXmlOverride: string | undefined,
+  samlAuthnRequestXmlOverride: string | undefined,
 ): Promise<HttpMessage[]> {
   const samlResponseXml =
     samlResponseXmlOverride ??
@@ -94,7 +100,9 @@ async function buildSampleHttpMessages(
           : sample === "weak-signature"
             ? samlWeakSignatureResponseXml
             : samlSuccessResponseXml);
-  const encodedAuthnRequest = await deflateAndBase64Encode(sampleAuthnRequestXml);
+  const encodedAuthnRequest = await deflateAndBase64Encode(
+    samlAuthnRequestXmlOverride ?? sampleAuthnRequestXml,
+  );
   const encodedSamlResponse = base64Encode(samlResponseXml);
 
   const idpSsoUrl = `https://idp.example.org/SAML2/SSO/Redirect?SAMLRequest=${encodeURIComponent(encodedAuthnRequest)}`;

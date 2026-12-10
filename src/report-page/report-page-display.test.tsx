@@ -64,6 +64,17 @@ function getSamlResponseSection() {
   return within(samlResponseHeading.parentElement!.querySelector("section")!);
 }
 
+function replaceAssertionWithEncryptedAssertions(responseXml: string, count: number): string {
+  const encryptedAssertion =
+    '<saml:EncryptedAssertion><xenc:EncryptedData xmlns:xenc="http://www.w3.org/2001/04/xmlenc#">' +
+    "<xenc:CipherData><xenc:CipherValue>Y2lwaGVy</xenc:CipherValue></xenc:CipherData>" +
+    "</xenc:EncryptedData></saml:EncryptedAssertion>";
+  return responseXml.replace(
+    /<saml:Assertion[\s\S]*<\/saml:Assertion>/,
+    encryptedAssertion.repeat(count),
+  );
+}
+
 describe("Flow Type", () => {
   it("shows SP-Initiated SSO for a flow the SP started", async () => {
     const { content } = await renderReportPage(await buildSampleFlowData(null));
@@ -75,6 +86,46 @@ describe("Flow Type", () => {
     const { content } = await renderReportPage(await buildSampleFlowData("idp-initiated"));
 
     expect(getRowValue(content, "Flow Type")).toBe("IdP-Initiated SSO");
+  });
+});
+
+describe("encrypted assertion", () => {
+  it("shows that the assertion is encrypted in place of N/A and counts EncryptedAssertion", async () => {
+    const responseXml = replaceAssertionWithEncryptedAssertions(
+      samlSuccessResponseXmlRaw.trim(),
+      2,
+    );
+    const { content } = await renderReportPage(await buildSampleFlowData(null, responseXml));
+
+    expect(getRowValue(content, "User ID")).toBe("Encrypted (decryption not supported)");
+    expect(getRowValue(content, "Authentication Method")).toBe(
+      "Encrypted (decryption not supported)",
+    );
+    expect(getRowValue(getSamlResponseSection(), "EncryptedAssertion")).toBe("2");
+  });
+
+  it("shows N/A when the Response has neither Assertion nor EncryptedAssertion", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData("failure"));
+
+    expect(getRowValue(content, "User ID")).toBe("N/A");
+    expect(getRowValue(content, "Authentication Method")).toBe("N/A");
+  });
+
+  it("shows the plain assertion when the Response also has an EncryptedAssertion", async () => {
+    const encryptedAssertionXml = replaceAssertionWithEncryptedAssertions(
+      samlSuccessResponseXmlRaw.trim(),
+      1,
+    ).match(/<saml:EncryptedAssertion>[\s\S]*<\/saml:EncryptedAssertion>/)![0];
+    const responseXml = samlSuccessResponseXmlRaw
+      .trim()
+      .replace("</samlp:Response>", `${encryptedAssertionXml}</samlp:Response>`);
+    const { content } = await renderReportPage(await buildSampleFlowData(null, responseXml));
+
+    expect(getRowValue(content, "User ID")).toBe("3f7b3dcf-1674-4ecd-92c8-1544f346baf8");
+    expect(getRowValue(content, "Authentication Method")).toBe(
+      "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport",
+    );
+    expect(getRowValue(getSamlResponseSection(), "EncryptedAssertion")).toBe("1");
   });
 });
 
@@ -284,6 +335,113 @@ describe("date and time", () => {
   });
 });
 
+describe("HTTP details", () => {
+  function getHttpDetailsSection(content: Scope, sequenceNumber: number) {
+    const heading = content.getByRole("heading", {
+      level: 2,
+      name: new RegExp(`^${sequenceNumber}\\D.*HTTP (Request|Response)$`),
+    });
+    return { heading, section: within(heading.parentElement!) };
+  }
+
+  function getHeaders(section: Scope): { name: string; value: string }[] {
+    const headersHeading = section.getByRole("heading", { level: 3, name: "Headers" });
+    return Array.from(headersHeading.parentElement!.querySelectorAll("tr"), (tr) => ({
+      name: tr.cells[0]?.textContent ?? "",
+      value: tr.cells[1]?.textContent ?? "",
+    }));
+  }
+
+  const asRecorded = { normalizer: (text: string) => text };
+
+  it("shows the method, the URL, the headers and the body of a request", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const request = flowData.httpMessages[4]!;
+    expect(request.type).toBe("Request");
+    const { content } = await renderReportPage(flowData);
+
+    const { heading, section } = getHttpDetailsSection(content, 5);
+    expect(heading.textContent).toMatch(/HTTP Request$/);
+    expect(section.getByText("POST")).toBeTruthy();
+    expect(section.getByText("https://sp.example.com/SAML2/SSO/POST")).toBeTruthy();
+    expect(getHeaders(section)).toEqual(request.headers);
+    expect(section.getByText(request.body!, asRecorded)).toBeTruthy();
+  });
+
+  it("shows the URL of a request with its query as recorded, without decoding the SAML message", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const request = flowData.httpMessages[2]!;
+    expect(request.url).toContain("?SAMLRequest=");
+    const { content } = await renderReportPage(flowData);
+
+    const { section } = getHttpDetailsSection(content, 3);
+    expect(section.getByText(request.url)).toBeTruthy();
+    expect(section.queryByText(/AuthnRequest/)).toBeNull();
+  });
+
+  it("shows the status, the request it answers, the headers in recorded order and the body of a response", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const response = flowData.httpMessages[3]!;
+    expect(response.type).toBe("Response");
+    const { content } = await renderReportPage(flowData);
+
+    const { heading, section } = getHttpDetailsSection(content, 4);
+    expect(heading.textContent).toMatch(/HTTP Response$/);
+    expect(section.getByText("200")).toBeTruthy();
+    expect(section.getByText("OK")).toBeTruthy();
+    const responseTo = section.getByText("Response to:").parentElement!;
+    expect(within(responseTo).getByText("GET")).toBeTruthy();
+    expect(within(responseTo).getByText(response.url)).toBeTruthy();
+    expect(getHeaders(section)).toEqual(response.headers);
+    expect(section.getByText(response.body!, asRecorded)).toBeTruthy();
+  });
+
+  it("shows only the status code when SSOView has no word for its meaning", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const response = flowData.httpMessages[5]!;
+    if (response.type !== "Response") throw new Error("Expected a response");
+    response.statusCode = 299;
+    const { content } = await renderReportPage(flowData);
+
+    const { section } = getHttpDetailsSection(content, 6);
+    expect(section.getByText("299").parentElement!.textContent).toBe("299");
+  });
+
+  it("shows that the body is not captured in place of the body of a redirect response", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const response = flowData.httpMessages[1]!;
+    expect(response.type === "Response" && response.statusCode).toBe(302);
+    const { content } = await renderReportPage(flowData);
+
+    const { section } = getHttpDetailsSection(content, 2);
+    expect(section.getByText("Found")).toBeTruthy();
+    expect(getHeaders(section)).toEqual(response.headers);
+    expect(section.getByText("The body of a redirect response is not captured.")).toBeTruthy();
+  });
+
+  it("shows one of the HTTP messages recorded for the same slot", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const first = flowData.httpMessages[0]!;
+    const second = { ...first, id: "msg-001-again", url: "https://sp.example.com/SAML2/again" };
+    const samlLog = flowData.samlLogs.find((l) => l.httpMessageId === first.id)!;
+    flowData.httpMessages.push(second);
+    flowData.samlLogs.push({ ...samlLog, id: "saml-log-again", httpMessageId: second.id });
+    const { content } = await renderReportPage(flowData);
+
+    expect(getHttpDetailsNumbers(content)).toEqual(["1", "2", "3", "4", "5", "6"]);
+    const { section } = getHttpDetailsSection(content, 1);
+    const shownUrls = [first.url, second.url].filter((url) => section.queryByText(url) !== null);
+    expect(shownUrls).toHaveLength(1);
+  });
+
+  it("does not show the note about a redirect response for a request with an empty body", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData(null));
+
+    const { section } = getHttpDetailsSection(content, 1);
+    expect(section.queryByText("The body of a redirect response is not captured.")).toBeNull();
+  });
+});
+
 describe("Session Result", () => {
   function makeResponseXmlWithStatusCodes(...statusCodes: string[]): string {
     const statusCodeXml = statusCodes.reduceRight(
@@ -370,6 +528,88 @@ describe("Session Result", () => {
       status: "Unknown",
       description: "SAML Response was not captured.",
     });
+  });
+});
+
+describe("Session Information", () => {
+  it("shows the hosts, the SAML version, the profile, the user and the authentication method", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData(null));
+
+    expect(getRowValue(content, "Service Provider")).toBe("sp.example.com");
+    expect(getRowValue(content, "Identity Provider")).toBe("idp.example.org");
+    expect(getRowValue(content, "SAML Version")).toBe("2.0");
+    expect(getRowValue(content, "SAML Profile")).toBe("Web Browser SSO Profile");
+    expect(getRowValue(content, "User ID")).toBe("3f7b3dcf-1674-4ecd-92c8-1544f346baf8");
+    expect(getRowValue(content, "Authentication Method")).toBe(
+      "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport",
+    );
+  });
+
+  it("shows the ProtocolBinding of the AuthnRequest, and N/A when the AuthnRequest has none", async () => {
+    const binding = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST";
+    const authnRequestXml = samlAuthnRequestXmlRaw
+      .trim()
+      .replace('Version="2.0"', `Version="2.0" ProtocolBinding="${binding}"`);
+    const { content: withBinding } = await renderReportPage(
+      await buildSampleFlowData(null, undefined, authnRequestXml),
+    );
+    expect(getRowValue(withBinding, "Protocol Binding")).toBe(binding);
+    cleanup();
+
+    expect(samlAuthnRequestXmlRaw).not.toContain("ProtocolBinding");
+    const { content: withoutBinding } = await renderReportPage(await buildSampleFlowData(null));
+    expect(getRowValue(withoutBinding, "Protocol Binding")).toBe("N/A");
+  });
+
+  it("shows N/A for the SAML version and the binding in an IdP Initiated SSO", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData("idp-initiated"));
+
+    expect(getRowValue(content, "SAML Version")).toBe("N/A");
+    expect(getRowValue(content, "Protocol Binding")).toBe("N/A");
+  });
+
+  it("shows the user and the authentication method of the first assertion", async () => {
+    const successResponseXml = samlSuccessResponseXmlRaw.trim();
+    const assertionXml = successResponseXml.match(/<saml:Assertion[\s\S]*<\/saml:Assertion>/)![0];
+    const secondAssertionXml = assertionXml
+      .replace("3f7b3dcf-1674-4ecd-92c8-1544f346baf8", "second-user")
+      .replace("PasswordProtectedTransport", "X509");
+    const responseXml = successResponseXml.replace(
+      "</samlp:Response>",
+      `${secondAssertionXml}</samlp:Response>`,
+    );
+    const { content } = await renderReportPage(await buildSampleFlowData(null, responseXml));
+
+    expect(getRowValue(content, "User ID")).toBe("3f7b3dcf-1674-4ecd-92c8-1544f346baf8");
+    expect(getRowValue(content, "Authentication Method")).toBe(
+      "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport",
+    );
+  });
+
+  it("shows the authentication method of the first AuthnStatement of the assertion", async () => {
+    const successResponseXml = samlSuccessResponseXmlRaw.trim();
+    const authnStatementXml = successResponseXml.match(
+      /<saml:AuthnStatement[\s\S]*<\/saml:AuthnStatement>/,
+    )![0];
+    const secondAuthnStatementXml = authnStatementXml.replace("PasswordProtectedTransport", "X509");
+    const responseXml = successResponseXml.replace(
+      authnStatementXml,
+      authnStatementXml + secondAuthnStatementXml,
+    );
+    const { content } = await renderReportPage(await buildSampleFlowData(null, responseXml));
+
+    expect(getRowValue(content, "Authentication Method")).toBe(
+      "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport",
+    );
+  });
+
+  it("shows N/A for what an unfinished flow has not recorded yet", async () => {
+    const { content } = await renderReportPage(await buildSampleFlowData("step3"));
+
+    expect(getRowValue(content, "Session End Time")).toBe("N/A");
+    expect(getRowValue(content, "Flow Type")).toBe("N/A");
+    expect(getRowValue(content, "User ID")).toBe("N/A");
+    expect(getRowValue(content, "Authentication Method")).toBe("N/A");
   });
 });
 

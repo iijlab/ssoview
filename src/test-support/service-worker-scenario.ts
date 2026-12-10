@@ -10,6 +10,29 @@ import type { installFakeChrome } from "@/test-support/fake-chrome.ts";
 import { installServiceWorkerEnvironment } from "@/test-support/service-worker-environment.ts";
 
 export const tabId = 1;
+export const makeAuthnRequestXml = (authnId: string) =>
+  `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="${authnId}" Version="2.0"/>`;
+export const makeResponseXml = (authnId: string, responseId: string) =>
+  `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="${responseId}" InResponseTo="${authnId}">` +
+  '<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>' +
+  "</samlp:Response>";
+export const authnRequestXml = makeAuthnRequestXml("authn-1");
+export const responseXml = makeResponseXml("authn-1", "response-1");
+// A successful Response whose assertion is signed with RSA-SHA1 and a SHA-1 digest.
+export const sha1SignedResponseXml =
+  '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"' +
+  ' xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="response-1" InResponseTo="authn-1">' +
+  '<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>' +
+  '<saml:Assertion ID="assertion-1">' +
+  '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo>' +
+  '<ds:SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>' +
+  '<ds:Reference URI="#assertion-1">' +
+  '<ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>' +
+  "<ds:DigestValue>c3ludGhldGlj</ds:DigestValue>" +
+  "</ds:Reference></ds:SignedInfo>" +
+  "<ds:SignatureValue>c3ludGhldGlj</ds:SignatureValue></ds:Signature>" +
+  "</saml:Assertion>" +
+  "</samlp:Response>";
 export function requestEvent(
   requestId: string,
   url: string,
@@ -30,6 +53,59 @@ export function requestEvent(
         : { hasPostData: true, postDataEntries: [{ bytes: Base64.encode(body) }] }),
     },
   };
+}
+
+// Builds the inputs (paused requests/responses in order) and the bodies returned to
+// Fetch.getResponseBody. Fixtures are encoded independently of the production SAML decoder.
+export async function buildScenario({
+  samlRequestXml = authnRequestXml,
+  samlResponseXml = responseXml,
+  requestIdSuffix = "",
+} = {}) {
+  const compressed = new Blob([samlRequestXml])
+    .stream()
+    .pipeThrough(new CompressionStream("deflate-raw"));
+  const encodedRequest = Base64.fromUint8Array(
+    new Uint8Array(await new Response(compressed).arrayBuffer()),
+  );
+  const idpUrl = `https://idp.example.com/sso?${new URLSearchParams({ SAMLRequest: encodedRequest })}`;
+  const postBody = new URLSearchParams({ SAMLResponse: Base64.encode(samlResponseXml) }).toString();
+  const loginHtml = `<form method="post" action="https://sp.example.com/acs"><input name="SAMLResponse" value="${Base64.encode(samlResponseXml)}"></form>`;
+  const resourceHtml = "<html><body>Signed in</body></html>";
+
+  const resource = requestEvent(`resource${requestIdSuffix}`, "https://sp.example.com/resource");
+  const login = requestEvent(`login${requestIdSuffix}`, idpUrl);
+  const assertion = requestEvent(
+    `assertion${requestIdSuffix}`,
+    "https://sp.example.com/acs",
+    postBody,
+  );
+  const events: Protocol.Fetch.RequestPausedEvent[] = [
+    resource,
+    {
+      ...resource,
+      responseStatusCode: 302,
+      responseHeaders: [{ name: "Location", value: idpUrl }],
+    },
+    login,
+    {
+      ...login,
+      responseStatusCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "text/html" }],
+    },
+    assertion,
+    {
+      ...assertion,
+      responseStatusCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "text/html" }],
+    },
+  ];
+  const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>([
+    [login.requestId, { body: loginHtml, base64Encoded: false }],
+    [assertion.requestId, { body: resourceHtml, base64Encoded: false }],
+  ]);
+
+  return { events, responseBodies, postBody, loginHtml, resourceHtml };
 }
 
 export async function setUpServiceWorker({
