@@ -267,9 +267,7 @@ describe("LoadButton", () => {
     await user.upload(hideInput, files.slice(0, 1));
     await waitForSessionUpdated(consoleDebugMock);
     expect(hideInput.files).toHaveLength(0);
-    expect(consoleInfoMock).toHaveBeenCalledWith(
-      expect.stringMatching(/Sent "test0.har" to ServiceWorker/),
-    );
+    expect(consoleInfoMock).toHaveBeenCalledWith(expect.stringMatching(/Loaded "test0.har"/));
 
     // [test0.har, test1.har, test2.json]
     // Files are processed concurrently, so the order of the logs is not fixed.
@@ -281,7 +279,7 @@ describe("LoadButton", () => {
     expect(hideInput.files).toHaveLength(0);
     for (const name of ["test0.har", "test1.har", "test2.json"]) {
       expect(consoleInfoMock).toHaveBeenCalledWith(
-        expect.stringMatching(new RegExp(`Sent "${name}" to ServiceWorker`)),
+        expect.stringMatching(new RegExp(`Loaded "${name}"`)),
       );
     }
   });
@@ -350,9 +348,7 @@ describe("LoadButton", () => {
     ]);
     // The valid file is loaded and the sessions are updated.
     await waitForSessionUpdated(consoleDebugMock);
-    expect(consoleInfoMock).toHaveBeenCalledWith(
-      expect.stringMatching(/Sent "test0.har" to ServiceWorker/),
-    );
+    expect(consoleInfoMock).toHaveBeenCalledWith(expect.stringMatching(/Loaded "test0.har"/));
     expect(consoleErrorMock).toHaveBeenCalledWith(
       expect.stringMatching(/Failed to read "empty.har":/),
       expect.objectContaining({ message: expect.stringMatching(/empty/) }),

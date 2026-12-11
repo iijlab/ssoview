@@ -41,8 +41,7 @@ window.chrome = chrome;
 
 const TestSessionCard = ({ s, testId }: { s: SessionSummary; testId: string }) => {
   const p = sessionSummaryToCardProps(s);
-  p.tabId = 1234;
-  return <SessionCard {...p} testId={testId} />;
+  return <SessionCard {...p} tabId={1234} setSessionSummaries={() => {}} testId={testId} />;
 };
 
 const renderSessionCard = async ({ session }: { session: SessionSummary }) => {

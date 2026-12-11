@@ -77,7 +77,6 @@ const setSessionCardStyles = (s: SessionSummary) => {
     default:
     // DONOTHING
   }
-  console.debug(styles);
 
   return styles;
 };
@@ -97,9 +96,11 @@ interface SessionCardProps {
   testId?: string;
 }
 
-const sessionSummaryToCardProps = (s: SessionSummary): SessionCardProps => {
+// The props that come from a SessionSummary. The parent passes the others.
+type SessionCardSummaryProps = Omit<SessionCardProps, "tabId" | "setSessionSummaries">;
+
+const sessionSummaryToCardProps = (s: SessionSummary): SessionCardSummaryProps => {
   return {
-    tabId: NaN,
     sx: setSessionCardStyles(s),
     disabled: !s.imported && s.capturing,
     id: s.sessionId,
@@ -109,9 +110,6 @@ const sessionSummaryToCardProps = (s: SessionSummary): SessionCardProps => {
     idp: s.idp ?? "",
     status: s.status ?? "",
     alert: s.warning[0] ?? "",
-    setSessionSummaries: () => {
-      return [];
-    },
   };
 };
 

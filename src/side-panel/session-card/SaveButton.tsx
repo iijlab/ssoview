@@ -24,7 +24,7 @@ const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
     // Stop propagating click events to SessionCard
     ev.stopPropagation();
     console.info(`[${tabId}]: Click the Save button`);
-    // Send message to service-worker
+    // Export the flow
     const result = await dumpSessionArchive(tabId, id);
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to dump session:`, result);

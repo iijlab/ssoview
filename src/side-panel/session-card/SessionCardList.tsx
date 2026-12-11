@@ -51,9 +51,15 @@ const SessionCardList = ({
           return;
         }
         const p = sessionSummaryToCardProps(s);
-        p.tabId = tabId;
-        p.setSessionSummaries = setSessionSummaries;
-        return <SessionCard key={p.id} {...p} testId={testId} />;
+        return (
+          <SessionCard
+            key={p.id}
+            {...p}
+            tabId={tabId}
+            setSessionSummaries={setSessionSummaries}
+            testId={testId}
+          />
+        );
       })}
     </Box>
   );

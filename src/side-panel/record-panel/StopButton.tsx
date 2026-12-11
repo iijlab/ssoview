@@ -19,7 +19,7 @@ interface StopButtonProps extends FabOwnProps {
   tabId: number;
   panelState: SidePanelState;
   setPanelState: React.Dispatch<React.SetStateAction<SidePanelState>>;
-  setSessionSummaries?: React.Dispatch<React.SetStateAction<SessionSummary[]>>;
+  setSessionSummaries: React.Dispatch<React.SetStateAction<SessionSummary[]>>;
   testId?: string;
 }
 
@@ -44,16 +44,14 @@ const StopButton = ({
     // Managing state
     setPanelState(SidePanelState.STOPPED);
     // Update SessionCardList
-    if (setSessionSummaries !== undefined) {
-      const result = await getSessionSummaries(tabId);
-      if (result instanceof Error) {
-        console.error(`[${tabId}]: Failed to getSessionSummaries:`, result);
-        notifyError({ title: "Failed to update the list.", error: result });
-        return;
-      }
-      console.debug(`[${tabId}]: Session updated:`, { sessionSummaries: result });
-      setSessionSummaries(result);
+    const sessions = await getSessionSummaries(tabId);
+    if (sessions instanceof Error) {
+      console.error(`[${tabId}]: Failed to getSessionSummaries:`, sessions);
+      notifyError({ title: "Failed to update the list.", error: sessions });
+      return;
     }
+    console.debug(`[${tabId}]: Session updated:`, { sessionSummaries: sessions });
+    setSessionSummaries(sessions);
   };
 
   return (

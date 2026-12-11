@@ -11,25 +11,16 @@ import { Start } from "@mui/icons-material";
 import { SidePanelState } from "@/side-panel/config.ts";
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
-import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { startMonitoring } from "@/common/rpc.ts";
 
 interface RecordButtonProps extends FabOwnProps {
   tabId: number;
   panelState: SidePanelState;
   setPanelState: React.Dispatch<React.SetStateAction<SidePanelState>>;
-  setSessionSummaries?: React.Dispatch<React.SetStateAction<SessionSummary[]>>;
   testId?: string;
 }
 
-const RecordButton = ({
-  tabId,
-  panelState,
-  setPanelState,
-  setSessionSummaries,
-  testId,
-  ...rest
-}: RecordButtonProps) => {
+const RecordButton = ({ tabId, panelState, setPanelState, testId, ...rest }: RecordButtonProps) => {
   const notifyError = useErrorNotification();
   const onClickRecord = async () => {
     console.info(`[${tabId}]: Click the Record button`);

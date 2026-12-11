@@ -41,9 +41,6 @@ const SessionPanel = ({
       setButtonHeight(height);
     }
   }, [buttonRef]);
-  useEffect(() => {
-    console.debug(`[${tabId}] buttonHeight:`, buttonHeight);
-  }, [tabId, buttonHeight]);
 
   return (
     <>
