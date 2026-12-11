@@ -95,7 +95,7 @@ const HideInput = ({
           console.error(`[${tabId}]: Failed to load "${file.name}":`, err);
           return { name: file.name, error: err };
         }
-        console.info(`[${tabId}]: Sent "${file.name}" to ServiceWorker`);
+        console.info(`[${tabId}]: Loaded "${file.name}"`);
         return undefined;
       }),
     );

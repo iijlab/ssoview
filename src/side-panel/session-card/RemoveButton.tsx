@@ -26,7 +26,7 @@ const RemoveButton = ({ tabId, id, setSessionSummaries, testId, ...rest }: Remov
     // Stop propagating click events to SessionCard
     ev.stopPropagation();
     console.info(`[${tabId}]: Click the Remove button`);
-    // Send message to service-worker
+    // Delete the flow
     const result = await deleteSession(tabId, id);
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to remove session:`, result);
