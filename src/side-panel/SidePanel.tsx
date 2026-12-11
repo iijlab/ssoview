@@ -129,9 +129,6 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
       setHeaderHeight(height);
     }
   }, [headerRef]);
-  useEffect(() => {
-    console.debug(`[${tabId}] headerHeight:`, headerHeight);
-  }, [tabId, headerHeight]);
 
   return (
     <Box sx={{ width: "100%", backgroundColor: "background.paper" }}>

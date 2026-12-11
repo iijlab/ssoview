@@ -77,7 +77,6 @@ const setSessionCardStyles = (s: SessionSummary) => {
     default:
     // DONOTHING
   }
-  console.debug(styles);
 
   return styles;
 };
