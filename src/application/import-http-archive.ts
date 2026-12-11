@@ -3,9 +3,16 @@
  * @license BSD-3-Clause
  */
 
-import { v7 as uuidv7 } from "uuid";
-import { type HttpArchiveJson, parseHttpArchiveJson } from "@/core/http/http-archive.ts";
-import { type HttpMessage, type HttpRequest, type HttpResponse } from "@/core/http/http-message.ts";
+import {
+  type HttpArchiveJson,
+  newHttpTransactions,
+  parseHttpArchiveJson,
+} from "@/core/http/http-archive.ts";
+import {
+  type HttpMessage,
+  type HttpRequest,
+  type HttpTransaction,
+} from "@/core/http/http-message.ts";
 import { saveHttpMessage } from "@/core/http/http-message-repository.ts";
 import { recordSamlLog } from "@/core/sso/saml-log-recorder.ts";
 import { type SamlSignal } from "@/core/sso/saml-signal.ts";
@@ -19,96 +26,93 @@ import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-reposito
 export async function importHttpArchive(
   httpArchiveJson: HttpArchiveJson,
 ): Promise<string[] | Error> {
-  const httpArchive = parseHttpArchiveJson(httpArchiveJson);
-  if (httpArchive instanceof Error) {
-    return httpArchive;
+  const archivedHttpTransactions = parseHttpArchiveJson(httpArchiveJson);
+  if (archivedHttpTransactions instanceof Error) {
+    return archivedHttpTransactions;
   }
 
   const archiveImportedEvent = newArchiveImportedEvent();
   const tracingSessionId = archiveImportedEvent.id;
-
   const saveError = await saveTracingLifecycleEvent(archiveImportedEvent);
   if (saveError) {
     return saveError;
   }
 
-  const httpMessages = reissueHttpTransactionIds(
-    httpArchive.httpMessages.map(({ tabId, fetchRequestId, ...m }) => ({ ...m, tracingSessionId })),
-  );
-
+  const httpTransactions = newHttpTransactions(archivedHttpTransactions, tracingSessionId);
   const ssoFlowIds = new Set<string>();
-  const savedHttpTransactionIds = new Set<string>();
 
-  for (const httpMessage of httpMessages) {
-    const pairedHttpRequest =
-      httpMessage.type === "Response" ? getPairedHttpRequest(httpMessage, httpMessages) : undefined;
-
-    const samlSignal = await detectSamlSignal(httpMessage, pairedHttpRequest);
-    if (samlSignal instanceof Error) {
-      console.error("Failed to detect SAML signal from HTTP message:", samlSignal);
-      continue;
-    } else if (!samlSignal) {
+  for (const httpTransaction of httpTransactions) {
+    const detections = await detectSamlSignals(httpTransaction);
+    if (detections.length === 0) {
       continue;
     }
 
-    if (!savedHttpTransactionIds.has(httpMessage.httpTransactionId)) {
-      for (const transactionHttpMessage of httpMessages.filter(
-        (m) => m.httpTransactionId === httpMessage.httpTransactionId,
-      )) {
-        const saveError = await saveHttpMessage(transactionHttpMessage);
-        if (saveError) {
-          return saveError;
-        }
+    for (const httpMessage of [httpTransaction.httpRequest, httpTransaction.httpResponse]) {
+      if (httpMessage === undefined) {
+        continue;
       }
-      savedHttpTransactionIds.add(httpMessage.httpTransactionId);
+
+      const saveError = await saveHttpMessage(httpMessage);
+      if (saveError) {
+        return saveError;
+      }
     }
 
-    const ssoTrace = await recordSamlLog(
-      tracingSessionId,
-      samlSignal,
-      httpMessage,
-      pairedHttpRequest,
-    );
-    if (ssoTrace instanceof Error) {
-      return ssoTrace;
-    }
+    for (const { samlSignal, httpMessage, pairedHttpRequest } of detections) {
+      const ssoTrace = await recordSamlLog(
+        tracingSessionId,
+        samlSignal,
+        httpMessage,
+        pairedHttpRequest,
+      );
+      if (ssoTrace instanceof Error) {
+        return ssoTrace;
+      }
 
-    ssoFlowIds.add(ssoTrace.id);
+      ssoFlowIds.add(ssoTrace.id);
+    }
   }
 
   return [...ssoFlowIds];
 }
 
-function reissueHttpTransactionIds(httpMessages: HttpMessage[]): HttpMessage[] {
-  const reissuedHttpTransactionIds = new Map<string, string>();
-  return httpMessages.map((m) => {
-    const httpTransactionId = reissuedHttpTransactionIds.get(m.httpTransactionId) ?? uuidv7();
-    reissuedHttpTransactionIds.set(m.httpTransactionId, httpTransactionId);
-    return { ...m, httpTransactionId };
-  });
-}
+type SamlSignalDetection = {
+  samlSignal: SamlSignal;
+  httpMessage: HttpMessage;
+  pairedHttpRequest: HttpRequest | undefined;
+};
 
-async function detectSamlSignal(
-  httpMessage: HttpMessage,
-  pairedHttpRequest: HttpRequest | undefined,
-): Promise<SamlSignal | undefined | Error> {
-  if (httpMessage.type === "Request") {
-    return detectSamlSignalFromHttpRequest(httpMessage);
-  } else {
-    if (pairedHttpRequest === undefined) {
-      return new Error(`No paired HTTP request for HTTP response: ${httpMessage.id}`);
-    }
+async function detectSamlSignals({
+  httpRequest,
+  httpResponse,
+}: HttpTransaction): Promise<SamlSignalDetection[]> {
+  const detections: SamlSignalDetection[] = [];
 
-    return detectSamlSignalFromHttpResponse(httpMessage, pairedHttpRequest);
+  const requestSamlSignal = await detectSamlSignalFromHttpRequest(httpRequest);
+  if (requestSamlSignal instanceof Error) {
+    console.error("Failed to detect SAML signal from HTTP request:", requestSamlSignal);
+  } else if (requestSamlSignal) {
+    detections.push({
+      samlSignal: requestSamlSignal,
+      httpMessage: httpRequest,
+      pairedHttpRequest: undefined,
+    });
   }
-}
 
-function getPairedHttpRequest(
-  httpResponse: HttpResponse,
-  httpMessages: HttpMessage[],
-): HttpRequest | undefined {
-  return httpMessages.find(
-    (m): m is HttpRequest =>
-      m.type === "Request" && m.httpTransactionId === httpResponse.httpTransactionId,
-  );
+  if (httpResponse === undefined) {
+    return detections;
+  }
+
+  const responseSamlSignal = await detectSamlSignalFromHttpResponse(httpResponse, httpRequest);
+  if (responseSamlSignal instanceof Error) {
+    console.error("Failed to detect SAML signal from HTTP response:", responseSamlSignal);
+  } else if (responseSamlSignal) {
+    detections.push({
+      samlSignal: responseSamlSignal,
+      httpMessage: httpResponse,
+      pairedHttpRequest: httpRequest,
+    });
+  }
+
+  return detections;
 }
