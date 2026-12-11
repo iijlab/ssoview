@@ -8,7 +8,7 @@ import { SidePanel } from "@/side-panel/SidePanel.tsx";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { StrictMode } from "react";
+import { act, StrictMode } from "react";
 
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
@@ -248,11 +248,43 @@ describe("SidePanel: PubSub", () => {
     expect(captureTerminatedHandlers).toHaveLength(1);
 
     testSessions = testSessionSummaries.slice(0, 2);
-    await captureTerminatedHandlers[0]?.(3456, "target_closed");
+    // act() renders the state the handler set before the assertions below
+    await act(async () => {
+      await captureTerminatedHandlers[0]?.(3456, "target_closed");
+    });
     expect(consoleWarnMock).toHaveBeenCalledWith(expect.stringContaining("tabId mismatched:"));
-    // Recording stops, but the list is left as it was
-    await waitFor(() => expect(recButton.disabled).toBeFalsy());
+    // The recording of this tab goes on, and the list is left as it was
+    const stopButton = screen.getByRole("button", { name: "STOP" }) as HTMLButtonElement;
+    expect(stopButton.disabled).toBeFalsy();
+    expect(recButton.disabled).toBeTruthy();
     expect(screen.getAllByTestId(testId)).toHaveLength(1);
+  });
+
+  test("CaptureTerminatedEvent: keep LOADING", async () => {
+    let finish: () => void = () => {};
+    vi.mocked(loadSessionArchive).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(["test-loadSessionArchive-00"]);
+        }),
+    );
+    const user = userEvent.setup();
+    render(<SidePanel tabId={tabId} />);
+    const recButton = await findRecButton();
+    const input = document.querySelector<HTMLInputElement>("#loadFile");
+    expect(input).not.toBeNull();
+    await user.upload(input!, new File(['{"id": 123}'], "test0.har", { type: "application/json" }));
+    await vi.waitFor(() => expect(loadSessionArchive).toHaveBeenCalled());
+    expect(recButton.disabled).toBeTruthy();
+
+    // act() renders the state the handler set before the assertions below
+    await act(async () => {
+      await captureTerminatedHandlers[0]?.(tabId, "target_closed");
+    });
+    // Still loading: REC stays disabled until the list is updated
+    expect(recButton.disabled).toBeTruthy();
+    finish();
+    await vi.waitFor(() => expect(recButton.disabled).toBeFalsy());
   });
 
   test("Render: failure: subscribeSessionUpdateEvent", async () => {

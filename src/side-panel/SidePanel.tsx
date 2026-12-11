@@ -81,13 +81,16 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
       const err = subscribeCaptureTerminatedEvent(
         async (subscribeTabId: number, reason: CaptureTerminatedReason): Promise<void> => {
           console.info(`[${tabId}]: CaptureTerminatedEvent occurred:`, reason);
-          // Managing state
-          setPanelState(SidePanelState.STOPPED);
-          // Update SessionCardList
+          // The recording of another tab ended. This panel's state is not about it.
           if (tabId !== subscribeTabId) {
             console.warn(`[${tabId}]: tabId mismatched: subscribeTabId = ${subscribeTabId}`);
             return;
           }
+          // Stop only a recording. Do not overwrite another state (e.g. LOADING).
+          setPanelState((state) =>
+            state === SidePanelState.RECORDING ? SidePanelState.STOPPED : state,
+          );
+          // Update SessionCardList
           const result = await getSessionSummaries(tabId);
           if (result instanceof Error) {
             console.error(`[${tabId}]: Failed to getSessionSummaries:`, result);
