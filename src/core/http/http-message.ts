@@ -44,7 +44,7 @@ function isHttpMessageBase(u: unknown): u is HttpMessageBase {
   );
 }
 
-function isHeaderEntryArray(u: unknown): u is Protocol.Fetch.HeaderEntry[] {
+export function isHeaderEntryArray(u: unknown): u is Protocol.Fetch.HeaderEntry[] {
   return (
     Array.isArray(u) &&
     u.every(
@@ -71,6 +71,50 @@ function isHttpResponse(u: unknown): u is HttpResponse {
   return (
     isObject(u) && u.type === "Response" && typeof u.statusCode === "number" && isHttpMessageBase(u)
   );
+}
+
+export type HttpTransaction = {
+  httpRequest: HttpRequest;
+  httpResponse: HttpResponse | undefined;
+};
+
+export type HttpRequestContent = Pick<
+  HttpRequest,
+  "observedAt" | "url" | "method" | "headers" | "body"
+>;
+
+export type HttpResponseContent = Pick<
+  HttpResponse,
+  "observedAt" | "headers" | "body" | "statusCode"
+>;
+
+export function newHttpTransaction(
+  tracingSessionId: string,
+  httpRequestContent: HttpRequestContent,
+  httpResponseContent: HttpResponseContent | undefined,
+): HttpTransaction {
+  const httpRequest: HttpRequest = {
+    ...httpRequestContent,
+    id: uuidv7(),
+    type: "Request",
+    httpTransactionId: uuidv7(),
+    tracingSessionId,
+  };
+  return {
+    httpRequest,
+    httpResponse:
+      httpResponseContent === undefined
+        ? undefined
+        : {
+            ...httpResponseContent,
+            id: uuidv7(),
+            type: "Response",
+            httpTransactionId: httpRequest.httpTransactionId,
+            tracingSessionId,
+            url: httpRequest.url,
+            method: httpRequest.method,
+          },
+  };
 }
 
 export function newHttpRequest(

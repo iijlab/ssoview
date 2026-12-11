@@ -5,6 +5,7 @@
 
 import type Protocol from "devtools-protocol";
 import { vi } from "vitest";
+import manifest from "../../public/manifest.json" with { type: "json" };
 
 type MessageListener = (
   message: unknown,
@@ -62,6 +63,7 @@ export function installFakeChrome() {
     },
     runtime: {
       ContextType: { SIDE_PANEL: "SIDE_PANEL" },
+      getManifest: () => manifest,
       onMessage: {
         addListener: (listener: MessageListener) => messageListeners.push(listener),
       },

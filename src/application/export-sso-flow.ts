@@ -24,5 +24,5 @@ export async function exportSsoFlow(ssoTraceId: string): Promise<HttpArchiveJson
     return httpMessages;
   }
 
-  return toHttpArchiveJson(newHttpArchive(httpMessages));
+  return toHttpArchiveJson(newHttpArchive(httpMessages, chrome.runtime.getManifest().version));
 }

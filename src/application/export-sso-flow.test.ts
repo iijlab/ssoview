@@ -4,7 +4,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { newHttpArchive, toHttpArchiveJson } from "@/core/http/http-archive.ts";
+import { type HttpArchive, newHttpArchive, toHttpArchiveJson } from "@/core/http/http-archive.ts";
 import { type HttpMessage } from "@/core/http/http-message.ts";
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
 import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
@@ -33,6 +33,7 @@ const ssoTrace: SsoTrace = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubGlobal("chrome", { runtime: { getManifest: () => ({ version: "1.2.3" }) } });
 });
 
 describe("exportSsoFlow", () => {
@@ -40,7 +41,7 @@ describe("exportSsoFlow", () => {
     const httpMessages = [{} as HttpMessage];
     vi.mocked(findSsoTraceById).mockResolvedValue(ssoTrace);
     vi.mocked(getHttpMessagesBySsoTrace).mockResolvedValue(httpMessages);
-    const httpArchive = { version: 1, httpMessages };
+    const httpArchive = {} as HttpArchive;
     vi.mocked(newHttpArchive).mockReturnValue(httpArchive);
     vi.mocked(toHttpArchiveJson).mockReturnValue('{"log":{}}');
 
@@ -48,7 +49,7 @@ describe("exportSsoFlow", () => {
 
     expect(findSsoTraceById).toHaveBeenCalledWith("sso-trace-1");
     expect(getHttpMessagesBySsoTrace).toHaveBeenCalledWith(ssoTrace);
-    expect(newHttpArchive).toHaveBeenCalledWith(httpMessages);
+    expect(newHttpArchive).toHaveBeenCalledWith(httpMessages, "1.2.3");
     expect(toHttpArchiveJson).toHaveBeenCalledWith(httpArchive);
     expect(result).toBe('{"log":{}}');
   });
