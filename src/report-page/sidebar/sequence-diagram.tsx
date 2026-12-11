@@ -111,10 +111,6 @@ export function SequenceDiagram({
   }, [slotTypes]);
 
   //
-  // Obtain coordinates for laying out SAML messages
-  //
-
-  //
   // Obtain coordinates for laying out the user authentication phase
   //
 
@@ -217,7 +213,6 @@ export function SequenceDiagram({
     <div className="relative h-full min-h-240 pointer-events-none">
       {/* Background Layer */}
       <div className="flex gap-4 h-full">
-        {/* User Lane */}
         <div
           ref={userLaneRef}
           className="flex flex-1 flex-col rounded-lg border border-gray-700 bg-gray-950 min-w-0"
@@ -228,7 +223,6 @@ export function SequenceDiagram({
           </div>
         </div>
 
-        {/* Service Provider Lane */}
         <div
           ref={spLaneRef}
           className="flex flex-1 flex-col rounded-lg border border-gray-700 bg-gray-950 min-w-0"
@@ -239,7 +233,6 @@ export function SequenceDiagram({
           </div>
         </div>
 
-        {/* Identity Provider Lane */}
         <div
           ref={idpLaneRef}
           className="flex flex-1 flex-col rounded-lg border border-gray-700 bg-gray-950 min-w-0"
@@ -317,7 +310,6 @@ export function SequenceDiagram({
   );
 }
 
-// Insert <wbr> before and after each dot so the browser prefers to break at dot boundaries.
 function breakAtDots(text: string) {
   return text
     .split(".")

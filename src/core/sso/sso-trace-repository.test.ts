@@ -35,7 +35,6 @@ function keyOf(ssoTrace: { id: string; tracingSessionId: string; correlationKey:
   return `{"id":"${ssoTrace.id}","kind":"trace","tracingSessionId":"${ssoTrace.tracingSessionId}","correlationKey":"${ssoTrace.correlationKey}"}`;
 }
 
-// Puts the SSO traces into the mocked storage, in the given order of keys
 function mockStorage(...ssoTraces: SsoTrace[]): void {
   const items = Object.fromEntries(ssoTraces.map((t) => [keyOf(t), t]));
   vi.mocked(getAllSessionStorageKeys).mockResolvedValue(Object.keys(items));

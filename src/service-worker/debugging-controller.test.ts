@@ -15,10 +15,6 @@ vi.mock("@/core/tracing/tracing-event-repository.ts", () => ({
   saveTracingLifecycleEvent: vi.fn(),
 }));
 
-//
-// Helpers
-//
-
 type DebuggerDetachListener = (source: chrome.debugger.Debuggee, reason: string) => void;
 
 const detachListeners: DebuggerDetachListener[] = [];
@@ -57,10 +53,6 @@ function fireDebuggerDetach(source: chrome.debugger.Debuggee, reason: string): v
 
   listener(source, reason);
 }
-
-//
-// Tests
-//
 
 describe("registerDebuggingTerminatedHandler", () => {
   it.each(["canceled_by_user", "target_closed"])(

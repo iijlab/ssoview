@@ -22,13 +22,10 @@ describe("decorateLoggerWithLabels", () => {
     expect(mockLogger).toHaveBeenCalledTimes(1);
     const args = mockLogger.mock.calls[0]!;
 
-    // First arg is format string with %c placeholders
     expect(args[0]).toBe("%cTEST%c");
-    // Second arg is style (background color, padding, etc.)
     expect(args[1]).toMatch(/padding.*background-color.*#[0-9a-f]{6}/i);
     // Third arg is reset style (empty string)
     expect(args[2]).toBe("");
-    // Remaining args are the actual log arguments
     expect(args[3]).toBe("message");
     expect(args[4]).toEqual({ data: 123 });
   });
@@ -42,7 +39,6 @@ describe("decorateLoggerWithLabels", () => {
     expect(mockLogger).toHaveBeenCalledTimes(1);
     const args = mockLogger.mock.calls[0]!;
 
-    // Format string with all labels
     expect(args[0]).toBe("%cHTTP%c %creq-123%c %cGET%c");
     // 3 labels = 6 style args (style, reset, style, reset, style, reset)
     expect(args[1]).toMatch(/background-color/);
@@ -51,7 +47,6 @@ describe("decorateLoggerWithLabels", () => {
     expect(args[4]).toBe("");
     expect(args[5]).toMatch(/background-color/);
     expect(args[6]).toBe("");
-    // Actual log argument
     expect(args[7]).toBe("https://example.com");
   });
 
@@ -65,7 +60,6 @@ describe("decorateLoggerWithLabels", () => {
     logger1("test");
     logger2("test");
 
-    // Same label should produce same style
     expect(mockLogger1.mock.calls[0]![1]).toBe(mockLogger2.mock.calls[0]![1]);
   });
 
@@ -79,7 +73,6 @@ describe("decorateLoggerWithLabels", () => {
     logger1("test");
     logger2("test");
 
-    // Different labels should produce different styles (with high probability)
     expect(mockLogger1.mock.calls[0]![1]).not.toBe(mockLogger2.mock.calls[0]![1]);
   });
 });

@@ -16,8 +16,6 @@ export type SsoTrace = {
   id: string;
   tracingSessionId: string;
   protocol: SsoProtocol;
-  // The value that ties an SSO trace to its flow varies by protocol. In SAML, it is the
-  // AuthnRequest ID for an SP-Initiated flow or the Response ID for an IdP-Initiated flow.
   correlationKey: string;
 };
 

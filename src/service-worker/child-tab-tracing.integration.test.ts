@@ -9,8 +9,6 @@ import { installServiceWorkerEnvironment } from "@/test-support/service-worker-e
 
 declare function setImmediate(callback: () => void): unknown;
 
-// The tab where the tracing starts, the tab it opens (a child), the tab that child opens (a
-// grandchild), and a tab opened from a tab that is not traced.
 const parentTabId = 1;
 const childTabId = 2;
 const grandchildTabId = 3;
@@ -28,7 +26,6 @@ const childTabClosedWarning = [
   },
 ];
 
-// Installs the fake Chrome API and loads the service worker entry point.
 async function setUpServiceWorker() {
   const environment = installServiceWorkerEnvironment();
   const { fake } = environment;
@@ -75,14 +72,11 @@ async function setUpServiceWorker() {
     return (await lifecycleEvents()).filter((event) => types.includes(event.type));
   }
 
-  // The tracing session that the lifecycle events show as started and not stopped.
   async function ongoingTracingSessionId() {
     const latest = (await lifecycleEventsOf(["TracingStarted", "TracingStopped"])).at(-1);
     return latest?.type === "TracingStarted" ? latest.id : undefined;
   }
 
-  // The tabs whose tab tracing the lifecycle events show as started and not stopped in the
-  // ongoing tracing session.
   async function recordedTabTracings() {
     const recorded = new Map<number, { tabId: number; openerTabId: number | undefined }>();
     for (const event of await lifecycleEvents()) {
@@ -135,7 +129,6 @@ async function startTracingOn(sw: ServiceWorker) {
   expect(await sw.attachedTabIds()).toEqual([parentTabId]);
 }
 
-// Starts the tracing on the parent tab and opens a child from it.
 async function startTracingWithChild(sw: ServiceWorker) {
   await startTracingOn(sw);
   sw.fake.openTab(childTabId, parentTabId);

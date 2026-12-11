@@ -11,12 +11,6 @@ import {
 import { getHttpMessagesBySsoTrace } from "@/core/sso/sso-trace-query.ts";
 import { findSsoTraceById } from "@/core/sso/sso-trace-repository.ts";
 
-/**
- * Export an SSO flow as an HTTP archive JSON string.
- *
- * @param ssoTraceId - The SSO trace ID to export
- * @returns The HTTP archive JSON string, or an Error if retrieval fails
- */
 export async function exportSsoFlow(ssoTraceId: string): Promise<HttpArchiveJson | Error> {
   const ssoTrace = await findSsoTraceById(ssoTraceId);
   if (ssoTrace instanceof Error) {

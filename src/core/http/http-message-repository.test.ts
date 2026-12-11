@@ -31,10 +31,6 @@ beforeEach(() => {
   vi.spyOn(console, "warn");
 });
 
-//
-// Helpers
-//
-
 function makeRequest(overrides: Record<string, unknown> = {}): HttpMessage {
   return {
     id: "msg-1",
@@ -67,7 +63,6 @@ function keyOf(httpMessage: HttpMessage): string {
   return `{"id":"${id}","kind":"http","httpTransactionId":"${httpTransactionId}","tracingSessionId":"${tracingSessionId}",${observation}"type":"${type}"}`;
 }
 
-// Puts the messages into the mocked storage, in the given order of keys
 function mockStorage(...httpMessages: HttpMessage[]): void {
   const items = Object.fromEntries(httpMessages.map((m) => [keyOf(m), m]));
   vi.mocked(getAllSessionStorageKeys).mockResolvedValue(Object.keys(items));
@@ -75,10 +70,6 @@ function mockStorage(...httpMessages: HttpMessage[]): void {
     Object.fromEntries(keys.filter((k) => k in items).map((k) => [k, items[k]])),
   );
 }
-
-//
-// Tests
-//
 
 describe("saveHttpMessage", () => {
   it("saves the message under a JSON key of the ID, kind, transaction ID, tracing session, tab, request ID, and type", async () => {

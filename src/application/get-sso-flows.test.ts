@@ -57,10 +57,6 @@ function mockHttpMessages(httpMessages: HttpMessage[]) {
   vi.mocked(findHttpMessagesByHttpTransactionIds).mockResolvedValue(httpMessages);
 }
 
-//
-// Helpers
-//
-
 function makeSamlLog(overrides: Partial<SamlLog>): SamlLog {
   return {
     id: "saml-log-1",
@@ -93,10 +89,6 @@ function makeTracingSession(overrides: Partial<TracingSession> = {}): TracingSes
     ...overrides,
   } as TracingSession;
 }
-
-//
-// Tests
-//
 
 describe("getSsoFlows", () => {
   it("returns an empty array when no tracing session exists", async () => {

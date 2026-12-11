@@ -19,7 +19,6 @@ export function registerDebuggingTerminatedHandler(
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId === undefined) {
       console.warn("Unexpected debuggee without tab ID:", { source, reason });
-      // Nothing we can do without the tab ID
       return;
     }
 

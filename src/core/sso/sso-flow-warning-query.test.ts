@@ -83,12 +83,6 @@ const httpMessageShapes: Record<
   AuthenticatedResourceResponse: { type: "Response" },
 };
 
-/**
- * Make the HTTP message of a SAML log with the HTTP-POST binding.
- *
- * @param samlLog - The SAML log whose HTTP message to make
- * @param options - `xml` replaces the unsigned SAML message, `tabId` the tab of the HTTP message
- */
 function makeHttpMessage(
   samlLog: SamlLog,
   options: { xml?: string; tabId?: number } = {},
@@ -160,7 +154,6 @@ const resourceRequestSamlLog = makeSamlLog({ type: "UnauthenticatedResourceReque
 const authnRequestSamlLog = makeSamlLog({ type: "IncomingSamlAuthnRequest" });
 const inProgressSamlLogs = [resourceRequestSamlLog, authnRequestSamlLog];
 
-// The first SAML log comes from another tab, so only the last one decides the warning.
 const inProgressHttpMessages = [
   makeHttpMessage(resourceRequestSamlLog, { tabId: tabId + 1 }),
   makeHttpMessage(authnRequestSamlLog),
@@ -200,12 +193,6 @@ function derive(
   );
 }
 
-/**
- * Derive the warnings of the succeeded flow, with one SAML message replaced.
- *
- * @param type - The type of the SAML log whose SAML message to replace
- * @param xml - The SAML message
- */
 function deriveSucceededWith(type: SamlLog["type"], xml: string) {
   return derive(succeededSamlLogs, {
     httpMessages: succeededSamlLogs.map((l) => makeHttpMessage(l, l.type === type ? { xml } : {})),

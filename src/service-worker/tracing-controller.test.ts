@@ -40,10 +40,6 @@ vi.mock("@/service-worker/tab-tracing-controller.ts", () => ({
   stopTabTracing: vi.fn(),
 }));
 
-//
-// Helpers
-//
-
 type TabTracingTerminatedHandler = (
   tabId: number,
   openerTabId: number | undefined,
@@ -74,7 +70,6 @@ function registerAndGetHandler(
   return handler as TabTracingTerminatedHandler;
 }
 
-// Types of the events saved so far, in order
 function savedEventTypes(): string[] {
   return vi.mocked(saveTracingLifecycleEvent).mock.calls.map(([event]) => event.type);
 }
@@ -82,10 +77,6 @@ function savedEventTypes(): string[] {
 const parentTab = { tabId: 1, openerTabId: undefined };
 const childTab = { tabId: 2, openerTabId: 1 };
 const secondChildTab = { tabId: 3, openerTabId: 1 };
-
-//
-// Tests
-//
 
 describe("startTracing", () => {
   it("saves a TracingStarted event before starting tab tracing", async () => {

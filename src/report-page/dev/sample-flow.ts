@@ -20,10 +20,6 @@ import samlFailureResponseXmlRaw from "./response-failure.xml?raw";
 import samlSuccessResponseXmlRaw from "./response-success.xml?raw";
 import samlUnknownResponseXmlRaw from "./response-unknown.xml?raw";
 
-//
-// Sample SAML XML
-//
-
 const sampleAuthnRequestXml = sampleAuthnRequestXmlRaw.trim();
 const samlSuccessResponseXml = samlSuccessResponseXmlRaw.trim();
 const samlFailureResponseXml = samlFailureResponseXmlRaw.trim();
@@ -266,7 +262,6 @@ function selectSampleHttpMessages(
     return allHttpMessages.slice(0, 3);
   }
 
-  // Remove specific steps to simulate missing data (e.g., ?sample=missing-3,4)
   const missingMatch = sample?.match(/^missing-([\d,]+)$/);
   if (missingMatch) {
     const missingSteps = new Set(missingMatch[1]!.split(",").map(Number));
@@ -394,10 +389,6 @@ function pushSamlLog(samlLogs: SamlLog[], samlSignal: SamlSignal, httpMessage: H
   }
   samlLogs.push(samlLog);
 }
-
-//
-// Helpers
-//
 
 async function deflateAndBase64Encode(xml: string): Promise<string> {
   const stream = new Blob([xml]).stream().pipeThrough(new CompressionStream("deflate-raw"));

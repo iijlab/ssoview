@@ -80,13 +80,9 @@ export async function getTracedTabIds(): Promise<number[] | Error> {
 
 export type RecordedTabTracing = {
   tabId: number;
-  // Absent for the tab where the tracing started, set for a tab opened from a traced tab.
   openerTabId: number | undefined;
 };
 
-// Returns the tabs whose tab tracing has started and not stopped in the ongoing tracing session,
-// whether or not the debugger is still attached. A start left from an earlier tracing session,
-// whose stop was not saved, does not count.
 export async function getRecordedTabTracings(): Promise<RecordedTabTracing[] | Error> {
   const tracingLifecycleEvents = await findAllTracingLifecycleEvents();
   if (tracingLifecycleEvents instanceof Error) {

@@ -16,12 +16,6 @@ import {
   findSsoTraceById,
 } from "@/core/sso/sso-trace-repository.ts";
 
-/**
- * Delete all data for a specific SSO flow.
- *
- * @param ssoTraceId - The SSO trace ID to delete
- * @returns void on success, or an Error
- */
 export async function deleteSsoFlow(ssoTraceId: string): Promise<void | Error> {
   const ssoTrace = await findSsoTraceById(ssoTraceId);
   if (ssoTrace instanceof Error) {

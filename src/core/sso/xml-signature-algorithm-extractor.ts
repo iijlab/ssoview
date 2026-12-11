@@ -10,7 +10,6 @@ const xmlDsigNamespace = "http://www.w3.org/2000/09/xmldsig#";
 
 type Element = Record<string, unknown>;
 
-// Namespace URIs by prefix, with "" for the default namespace
 type Namespaces = ReadonlyMap<string, string>;
 
 type ChildElement = {
@@ -19,12 +18,6 @@ type ChildElement = {
   namespaces: Namespaces;
 };
 
-/**
- * Extract the algorithms of every XML signature in an XML document.
- *
- * @param xml - An XML document, such as a SAML Response
- * @returns The `Algorithm` of the `SignatureMethod` and `DigestMethod` elements in the `SignedInfo` of every XML Signature `Signature`, or an Error when the XML cannot be parsed
- */
 export function extractXmlSignatureAlgorithms(xml: string): string[] | Error {
   const parser = new XMLParser({
     ignoreAttributes: false,

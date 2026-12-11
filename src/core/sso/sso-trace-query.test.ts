@@ -29,10 +29,6 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-//
-// Helpers
-//
-
 function makeSamlLog(httpMessageId: string): SamlLog {
   return { httpMessageId, ssoTraceId: ssoTrace.id } as SamlLog;
 }
@@ -52,10 +48,6 @@ function mockHttpStore(...httpMessages: HttpMessage[]): void {
         .toSorted((a, b) => (a.id < b.id ? -1 : 1)),
   );
 }
-
-//
-// Tests
-//
 
 describe("getHttpMessagesBySsoTrace", () => {
   const request = makeHttpMessage("msg-1", "Request", "tx-1");

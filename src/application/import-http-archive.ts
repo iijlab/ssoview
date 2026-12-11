@@ -16,14 +16,6 @@ import {
 import { newArchiveImportedEvent } from "@/core/tracing/tracing-event.ts";
 import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-repository.ts";
 
-/**
- * Import SSO flows from an HTTP archive JSON string.
- *
- * A single archive may contain multiple flows.
- *
- * @param httpArchiveJson - The HTTP archive JSON string to import
- * @returns An array of imported SSO flow IDs, or an Error if import fails
- */
 export async function importHttpArchive(
   httpArchiveJson: HttpArchiveJson,
 ): Promise<string[] | Error> {
@@ -43,11 +35,6 @@ export async function importHttpArchive(
   const httpMessages = reissueHttpTransactionIds(
     httpArchive.httpMessages.map(({ tabId, fetchRequestId, ...m }) => ({ ...m, tracingSessionId })),
   );
-
-  // Ideally we could just save all imported logs, but because the storage key
-  // uses the session ID, we first parse the logs to detect the session ID.
-  // As a side effect, just like during traffic capture, we must handle the
-  // missed first resource request.
 
   const ssoFlowIds = new Set<string>();
   const savedHttpTransactionIds = new Set<string>();

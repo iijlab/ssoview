@@ -31,10 +31,6 @@ vi.mock("@/service-worker/debugging-controller.ts", () => ({
   stopDebugging: vi.fn(),
 }));
 
-//
-// Helpers
-//
-
 type DebuggingTerminatedHandler = (tabId: number) => Promise<void>;
 type TabTracingTerminatedHandler = (
   tabId: number,
@@ -61,14 +57,9 @@ function registerAndGetHandler(
   return handler as DebuggingTerminatedHandler;
 }
 
-// Types of the events saved so far, in order
 function savedEventTypes(): string[] {
   return vi.mocked(saveTracingLifecycleEvent).mock.calls.map(([event]) => event.type);
 }
-
-//
-// Tests
-//
 
 describe("startTabTracing", () => {
   it("saves a TabTracingStarted event before starting debugging", async () => {

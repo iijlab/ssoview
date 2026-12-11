@@ -13,15 +13,6 @@ import {
 import { type SsoTrace } from "@/core/sso/sso-trace.ts";
 import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 
-/**
- * Derive the SSO flow of an SSO trace.
- *
- * @param ssoTrace - The SSO trace
- * @param tracingSession - The tracing session of the SSO trace
- * @param samlLogs - The SAML logs of the SSO trace, in the order they were recorded
- * @param httpMessages - The HTTP messages of the SSO trace, with the HTTP responses paired with the SAML logs' HTTP requests
- * @returns The SSO flow, without the warnings
- */
 export function deriveSsoFlowFromSamlLogs(
   ssoTrace: SsoTrace,
   tracingSession: TracingSession,

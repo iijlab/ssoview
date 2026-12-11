@@ -24,10 +24,6 @@ vi.mock("@/core/tracing/tracing-event-repository.ts", () => ({
   findAllTracingLifecycleEvents: vi.fn(),
 }));
 
-//
-// Helpers
-//
-
 const getTargets = vi.fn();
 
 beforeEach(() => {
@@ -40,10 +36,6 @@ beforeEach(() => {
 function attachedTargets(...tabIds: number[]) {
   return tabIds.map((tabId) => ({ tabId, attached: true }));
 }
-
-//
-// Tests
-//
 
 describe("isTracing", () => {
   it("returns true when tracing has started and a tab is still traced", async () => {
@@ -197,7 +189,6 @@ describe("getRecordedTabTracings", () => {
     vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([
       newTracingStartedEvent(),
       newTabTracingStartedEvent(1),
-      // The tab tracing stop of tab 1 was not saved.
       newTracingStoppedEvent(),
       newTracingStartedEvent(),
       newTabTracingStartedEvent(2),

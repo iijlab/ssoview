@@ -51,10 +51,6 @@ beforeEach(() => {
   vi.mocked(deleteHttpMessages).mockResolvedValue(undefined);
 });
 
-//
-// Helpers
-//
-
 function makeSsoTrace(overrides: Partial<SsoTrace> = {}): SsoTrace {
   return {
     id: "sso-trace-1",
@@ -68,10 +64,6 @@ function makeSsoTrace(overrides: Partial<SsoTrace> = {}): SsoTrace {
 function makeHttpMessage(id: string, httpTransactionId: string): HttpMessage {
   return { id, httpTransactionId } as HttpMessage;
 }
-
-//
-// Tests
-//
 
 describe("deleteSsoFlow", () => {
   it("deletes the logs, the SSO trace, and then the HTTP messages of the SSO trace", async () => {

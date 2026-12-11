@@ -34,15 +34,6 @@ const sha1Algorithms = new Set([
   "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha1",
 ]);
 
-/**
- * Derive the warnings of an SSO flow.
- *
- * @param derivedSsoFlow - The SSO flow derived from the SAML logs
- * @param samlLogs - The SAML logs of the SSO flow
- * @param httpMessages - The HTTP messages of the SSO flow
- * @param tracingLifecycleEvents - Every tracing lifecycle event
- * @returns The warnings, security warnings first
- */
 export async function deriveSsoFlowWarnings(
   derivedSsoFlow: DerivedSsoFlow,
   samlLogs: SamlLog[],

@@ -14,10 +14,6 @@ import {
   newHttpResponse,
 } from "./http-message.ts";
 
-//
-// Helpers
-//
-
 function makeRequest(overrides: Record<string, unknown> = {}): HttpRequest {
   return {
     id: "msg-1",
@@ -50,10 +46,6 @@ function makeRequestPausedEvent(
     ...overrides,
   } as unknown as Protocol.Fetch.RequestPausedEvent;
 }
-
-//
-// Tests
-//
 
 describe("isHttpMessage", () => {
   const validHttpRequest = {
@@ -116,7 +108,6 @@ describe("isHttpMessage", () => {
     expect(isHttpMessage(msg)).toBe(false);
   });
 
-  // Messages of an imported tracing session have neither tabId nor fetchRequestId
   it("returns true when tabId and fetchRequestId are missing", () => {
     const { tabId, fetchRequestId, ...msg } = validHttpRequest;
     expect(isHttpMessage(msg)).toBe(true);
@@ -127,7 +118,7 @@ describe("isHttpMessage", () => {
     expect(isHttpMessage(msg)).toBe(false);
   });
 
-  // A missing body means it was not retrieved. JSON round-trips drop the key.
+  // JSON round-trips drop a body that is undefined.
   it("returns true when body is missing", () => {
     const { body, ...msg } = validHttpRequest;
     expect(isHttpMessage(msg)).toBe(true);

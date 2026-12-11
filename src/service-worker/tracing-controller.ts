@@ -91,8 +91,10 @@ async function closeStaleTracing(): Promise<void | Error> {
   }
 }
 
-// Starts tracing a tab that the parent tab opened. A tab that another child opened, or that
-// an untraced tab opened, is left alone.
+/**
+ * Starts tracing a tab that the parent tab opened. A tab that another child opened, or that
+ * an untraced tab opened, is left alone.
+ */
 export async function startChildTabTracing(
   tabId: number,
   openerTabId: number,

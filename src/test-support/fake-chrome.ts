@@ -34,9 +34,7 @@ export function installFakeChrome() {
   const detachListeners: DetachListener[] = [];
   const sidePanelClosedListeners: SidePanelClosedListener[] = [];
   const tabCreatedListeners: TabCreatedListener[] = [];
-  // Tabs opened through openTab. The side panel is open only on the tab the test starts from.
-  const openedTabs = new Set<number>();
-  // Every tab exists until the test closes it.
+  const tabsWithoutSidePanel = new Set<number>();
   const closedTabs = new Set<number>();
   const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
 
@@ -70,10 +68,6 @@ export function installFakeChrome() {
       sendMessage: vi.fn(
         async (message: unknown): Promise<unknown> =>
           new Promise((resolve) => {
-            // Deliberately broadcast to every listener: sender exclusion and errors for
-            // missing receivers are outside this minimal fake's scope. A notification
-            // listener can handle a message without replying; that is not a missing receiver.
-            // Tests that need the missing-receiver error reject this mock themselves.
             // Like Chrome, both the message and the response go through JSON serialization.
             const sendResponse = (response?: unknown) => resolve(toJsonValue(response));
             let awaitingResponse = false;
@@ -123,10 +117,6 @@ export function installFakeChrome() {
           if (!attachedTabs.has(tabId)) {
             throw new Error(`Debugger is not attached to tab ${tabId}`);
           }
-          // Paused requests are not tracked: unlike Chrome, a request can be continued twice,
-          // an unknown requestId can be continued, and the body can still be fetched after
-          // Fetch.continueResponse. The body-before-continue order is checked in the
-          // interceptor unit test instead.
           switch (method) {
             case "Fetch.enable":
               fetchEnabledTabs.add(tabId);
@@ -185,7 +175,6 @@ export function installFakeChrome() {
     }
   };
 
-  // The fake delivers onClosed but still routes messages to the panel after it closes.
   function closeSidePanel(tabId: number) {
     for (const listener of sidePanelClosedListeners) {
       listener({ tabId, path: "/side-panel.html", windowId: 1 });
@@ -204,17 +193,15 @@ export function installFakeChrome() {
       }
     },
     closeSidePanel,
-    // A tab opens, as when a page calls window.open or the user opens a link in a new tab.
     // openerTabId is absent when no tab opened it.
     openTab(tabId: number, openerTabId?: number) {
-      openedTabs.add(tabId);
+      tabsWithoutSidePanel.add(tabId);
       for (const listener of tabCreatedListeners) {
         listener({ id: tabId, ...(openerTabId === undefined ? {} : { openerTabId }) });
       }
     },
-    // The user closes the tab while its side panel is open. Like Chrome, sidePanel.onClosed
-    // fires before onDetach.
-    closeTab(tabId: number, { sidePanelOpen = !openedTabs.has(tabId) } = {}) {
+    // Like Chrome, sidePanel.onClosed fires before onDetach.
+    closeTab(tabId: number, { sidePanelOpen = !tabsWithoutSidePanel.has(tabId) } = {}) {
       closedTabs.add(tabId);
       if (sidePanelOpen) {
         closeSidePanel(tabId);
@@ -227,8 +214,8 @@ export function installFakeChrome() {
     detachWithTabOpen(tabId: number) {
       detachFromOutside(tabId, "target_closed");
     },
-    // The user detaches the debugger from the banner Chrome shows. Like Chrome, this detaches
-    // every tab the extension is debugging.
+    // Like Chrome, detaching from the debugger banner detaches every tab the extension is
+    // debugging.
     cancelDebugger() {
       for (const tabId of [...attachedTabs]) {
         detachFromOutside(tabId, "canceled_by_user");

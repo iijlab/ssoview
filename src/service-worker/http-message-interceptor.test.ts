@@ -18,10 +18,6 @@ vi.mock("@/core/tracing/tracing-state-query.ts", () => ({
   getOngoingTracingSessionId: vi.fn(),
 }));
 
-//
-// Helpers
-//
-
 type DebuggerEventListener = (
   source: chrome.debugger.Debuggee,
   method: string,
@@ -88,10 +84,6 @@ function makeResponsePausedEvent(responseStatusCode: number): Protocol.Fetch.Req
     responseHeaders: [],
   } as unknown as Protocol.Fetch.RequestPausedEvent;
 }
-
-//
-// Tests
-//
 
 describe("registerHttpInterceptionHandlers", () => {
   it("gives the request the ongoing tracing session and the tab", async () => {

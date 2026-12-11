@@ -13,10 +13,6 @@ import {
   extractSamlpResponseXml,
 } from "./saml-signal-detector.ts";
 
-//
-// Test fixtures
-//
-
 const AUTHN_REQUEST_ID = "authn-req-1";
 
 const AUTHN_REQUEST_XML = [
@@ -42,7 +38,6 @@ const RESPONSE_XML = [
   "</samlp:Response>",
 ].join("");
 
-// An unsolicited response, which is how an IdP-initiated flow starts. It has no InResponseTo.
 const UNSOLICITED_RESPONSE_XML = [
   "<samlp:Response",
   '  xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"',
@@ -55,11 +50,6 @@ const UNSOLICITED_RESPONSE_XML = [
 
 const DATE_HEADER_VALUE = "Thu, 01 Jan 2026 00:00:00 GMT";
 
-//
-// Helpers
-//
-
-// Reverse of decodeSamlRedirectBindingMessage: deflate-raw + base64 encode
 async function deflateAndBase64Encode(text: string): Promise<string> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   const blob = await new Response(stream).blob();
@@ -157,10 +147,6 @@ function makeUnsolicitedSamlResponsePostBody(): string {
   const encoded = Base64.encode(UNSOLICITED_RESPONSE_XML);
   return new URLSearchParams({ SAMLResponse: encoded }).toString();
 }
-
-//
-// Tests
-//
 
 describe("detectSamlSignal", () => {
   describe("non-SAML messages", () => {
@@ -576,7 +562,6 @@ describe("detectSamlSignal", () => {
 
       const result = await detectSamlSignalFromHttpRequest(request);
 
-      // POST without SAMLResponse in body => undefined
       expect(result).toBeUndefined();
     });
 
