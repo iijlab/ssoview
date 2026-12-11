@@ -6,7 +6,7 @@
 const SidePanelState = {
   STOPPED: "STOPPED",
   RECORDING: "RECORDING",
-  // LOADING: "LOADING",
+  LOADING: "LOADING",
 } as const;
 
 type SidePanelState = (typeof SidePanelState)[keyof typeof SidePanelState];

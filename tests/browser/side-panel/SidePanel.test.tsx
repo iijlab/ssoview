@@ -20,6 +20,7 @@ import {
   subscribeCaptureTerminatedEvent,
   subscribeSessionUpdateEvent,
 } from "@/common/pubsub.ts";
+import { loadSessionArchive } from "@/common/services/session-archiver.ts";
 import { getSessionSummaries } from "@/common/services/session-manager.ts";
 
 type SessionUpdateHandler = (tabId: number, sessionId: string) => Promise<void>;
@@ -69,7 +70,8 @@ vi.mock("@/common/services/session-manager.ts", () => ({
 }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  // Reset, not clear, so that a once-mock left by a failed test does not leak into the next
+  vi.resetAllMocks();
   testSessions = testSessionSummaries.slice(0, 1);
   errSubscribeCaptureTerminatedEvent = undefined;
   errSubscribeSessionUpdateEvent = undefined;
@@ -118,6 +120,28 @@ describe("SidePanel", () => {
     // check the load button
     const loadButton = (await screen.findByLabelText("load")) as HTMLButtonElement;
     expect(loadButton.innerText).toBe("LOAD");
+  });
+
+  test("Loading: disable REC until the list is updated", async () => {
+    let finish: () => void = () => {};
+    vi.mocked(loadSessionArchive).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(["test-loadSessionArchive-00"]);
+        }),
+    );
+    const user = userEvent.setup();
+    render(<SidePanel tabId={tabId} />);
+    const recButton = await findRecButton();
+    expect(recButton.disabled).toBeFalsy();
+    const input = document.querySelector<HTMLInputElement>("#loadFile");
+    expect(input).not.toBeNull();
+    await user.upload(input!, new File(['{"id": 123}'], "test0.har", { type: "application/json" }));
+    // assert
+    await vi.waitFor(() => expect(recButton.disabled).toBeTruthy());
+    await vi.waitFor(() => expect(loadSessionArchive).toHaveBeenCalled());
+    finish();
+    await vi.waitFor(() => expect(recButton.disabled).toBeFalsy());
   });
 
   test("Render: failure: getSessionSummaries", async () => {
