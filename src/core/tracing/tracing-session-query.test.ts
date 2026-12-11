@@ -26,10 +26,6 @@ beforeEach(() => {
   vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue([]);
 });
 
-//
-// Helpers
-//
-
 const factories = {
   TracingStarted: newTracingStartedEvent,
   TracingStopped: newTracingStoppedEvent,
@@ -47,10 +43,6 @@ function event(type: TracingLifecycleEvent["type"]): TracingLifecycleEvent {
 function mockEvents(...events: TracingLifecycleEvent[]): void {
   vi.mocked(findAllTracingLifecycleEvents).mockResolvedValue(events);
 }
-
-//
-// Tests
-//
 
 describe("getTracingSessions", () => {
   it("derives a tracing session from a pair of tracing events", async () => {

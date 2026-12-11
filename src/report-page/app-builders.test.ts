@@ -14,10 +14,6 @@ import {
   loadFlowData,
 } from "./app-builders.ts";
 
-//
-// Helpers
-//
-
 function makeHttpMessage(id: string): HttpMessage {
   return {
     id,
@@ -64,10 +60,6 @@ function makeSamlLog(id: string, type: SamlLog["type"], httpMessageId: string): 
     type,
   } as SamlLog;
 }
-
-//
-// Tests
-//
 
 beforeEach(() => {
   vi.restoreAllMocks();

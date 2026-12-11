@@ -144,10 +144,6 @@ function getHostname(url: string): string | Error {
   }
 }
 
-//
-// Debug utilities
-//
-
 export const debugSamlLog =
   import.meta.env.MODE === "development" ? debugSamlLogImpl : () => Promise.resolve();
 

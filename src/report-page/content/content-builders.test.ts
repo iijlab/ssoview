@@ -18,10 +18,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-//
-// Helpers
-//
-
 function makeSsoFlow(overrides: Partial<DerivedSsoFlow> = {}): DerivedSsoFlow {
   return {
     id: "sso-flow-1",
@@ -212,10 +208,6 @@ const qualifiedResponseXml = `
   </saml:Assertion>
 </samlp:Response>
 `.trim();
-
-//
-// Tests
-//
 
 describe("buildSessionData", () => {
   it("maps SSO flow fields", () => {
@@ -967,10 +959,6 @@ describe("buildHttpMessageDetails", () => {
     expect(result.statusText).toBe("Found");
   });
 });
-
-//
-// Test helpers
-//
 
 type Section = { title: string; fields: { name: string; value: string; description: string }[] };
 

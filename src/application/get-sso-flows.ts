@@ -12,15 +12,8 @@ import { findAllSsoTraces } from "@/core/sso/sso-trace-repository.ts";
 import { findAllTracingLifecycleEvents } from "@/core/tracing/tracing-event-repository.ts";
 import { getTracingSessions } from "@/core/tracing/tracing-session-query.ts";
 
-// NOTE: getSsoFlows has known inefficiencies (e.g., repeated data fetches),
-// but we prioritize simplicity as performance is not a concern at current
-// scale.
-
-/**
- * Retrieve every SSO flow in every tracing session.
- *
- * @returns SSO flows, newest first, or an Error
- */
+// NOTE: Each SSO trace re-reads its SAML logs and HTTP messages from session
+// storage. This is kept simple on purpose; fix it if it becomes too slow.
 export async function getSsoFlows(): Promise<SsoFlow[] | Error> {
   const tracingSessions = await getTracingSessions();
   if (tracingSessions instanceof Error) {

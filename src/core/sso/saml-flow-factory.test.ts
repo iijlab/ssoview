@@ -10,10 +10,6 @@ import { type SsoTrace } from "@/core/sso/sso-trace.ts";
 import { type TracingSession } from "@/core/tracing/tracing-session.ts";
 import { deriveSsoFlowFromSamlLogs } from "./saml-flow-factory.ts";
 
-//
-// Helpers
-//
-
 function makeSamlLog(overrides: Partial<SamlLog>): SamlLog {
   const base = {
     id: "saml-log-1",
@@ -49,10 +45,6 @@ const tracingSession: TracingSession = {
   imported: false,
   startedAt: "2026-01-01T00:00:00Z",
 };
-
-//
-// Tests
-//
 
 describe("deriveSsoFlowFromSamlLogs", () => {
   it("derives SSO flow from a single log", () => {

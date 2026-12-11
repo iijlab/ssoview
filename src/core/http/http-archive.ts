@@ -3,8 +3,6 @@
  * @license BSD-3-Clause
  */
 
-// WIP
-
 import { type HttpMessage, isHttpMessage } from "@/core/http/http-message.ts";
 import { isObject } from "@/shared/type-guard.ts";
 

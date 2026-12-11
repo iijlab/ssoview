@@ -22,12 +22,6 @@ import {
   type SessionData,
 } from "@/report-page/common/types.ts";
 
-/**
- * Read the records of an SSO trace and assemble what the report page shows.
- *
- * @param ssoTraceId - The `sessionId` URL parameter of the report page
- * @returns The data for the report page, or an Error
- */
 export async function getSessionData(ssoTraceId: string | null): Promise<SessionData | Error> {
   const flowData = await loadFlowData(ssoTraceId);
   if (flowData instanceof Error) {
@@ -36,12 +30,6 @@ export async function getSessionData(ssoTraceId: string | null): Promise<Session
   return buildSessionDataFromFlowData(flowData);
 }
 
-/**
- * Assemble what the report page shows from the records of an SSO trace.
- *
- * @param flowData - The records that `loadFlowData` reads
- * @returns The data for the report page, or an Error
- */
 export async function buildSessionDataFromFlowData(
   flowData: FlowData,
 ): Promise<SessionData | Error> {
@@ -75,7 +63,6 @@ export async function buildSessionDataFromFlowData(
 
 export async function loadFlowData(ssoTraceId: string | null): Promise<FlowData | Error> {
   if (ssoTraceId === null) {
-    // In development mode, fall back to sample data
     if (import.meta.env.MODE === "development") {
       const { buildSampleFlowData } = await import("@/report-page/dev/sample-flow.ts");
       const sample = new URLSearchParams(window.location.search).get("sample");

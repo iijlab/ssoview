@@ -18,7 +18,6 @@ export const makeResponseXml = (authnId: string, responseId: string) =>
   "</samlp:Response>";
 export const authnRequestXml = makeAuthnRequestXml("authn-1");
 export const responseXml = makeResponseXml("authn-1", "response-1");
-// A successful Response whose assertion is signed with RSA-SHA1 and a SHA-1 digest.
 export const sha1SignedResponseXml =
   '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"' +
   ' xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="response-1" InResponseTo="authn-1">' +
@@ -55,8 +54,6 @@ export function requestEvent(
   };
 }
 
-// Builds the inputs (paused requests/responses in order) and the bodies returned to
-// Fetch.getResponseBody. Fixtures are encoded independently of the production SAML decoder.
 export async function buildScenario({
   samlRequestXml = authnRequestXml,
   samlResponseXml = responseXml,
@@ -133,8 +130,6 @@ export async function setUpServiceWorker({
     const read = getSessionSummaries(tabId).then((summaries) => {
       updates.push({ tabId, sessionId, summaries });
     });
-    // PubSub does not await subscribers. The environment waits for the reads before removing the
-    // fake.
     environment.track(read);
     return read;
   });
@@ -168,7 +163,6 @@ export async function setUpServiceWorker({
   };
 }
 
-// The listener returns void; continuation is the observable end of ingestion.
 export async function emitAndWaitForContinuation(
   fake: ReturnType<typeof installFakeChrome>,
   event: Protocol.Fetch.RequestPausedEvent,

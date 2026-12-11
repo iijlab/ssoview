@@ -141,10 +141,6 @@ export function getHeaderValue(httpMessage: HttpMessage, key: string): string | 
   return httpMessage.headers.find((h) => h.name.toLowerCase() === normalizedKey)?.value;
 }
 
-//
-// Debug utilities
-//
-
 export const debugHttpMessage =
   import.meta.env.MODE === "development" ? debugHttpMessageImpl : () => Promise.resolve();
 

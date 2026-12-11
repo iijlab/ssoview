@@ -630,7 +630,6 @@ async function decodeSamlRedirectBindingMessage(b64: string): Promise<string | E
   }
 }
 
-// Convert Error to undefined for easier handling
 function unwrap<T>(value: T | Error | undefined): T | undefined {
   if (value === undefined || value instanceof Error) {
     return undefined;

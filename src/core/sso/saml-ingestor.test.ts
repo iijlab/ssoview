@@ -37,10 +37,6 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-//
-// Helpers
-//
-
 function makeRequest(overrides: Record<string, unknown> = {}): HttpRequest {
   return {
     observedAt: "2026-01-01T00:00:00Z",
@@ -71,10 +67,6 @@ function makeResponse(overrides: Record<string, unknown> = {}): HttpResponse {
     ...overrides,
   } as unknown as HttpResponse;
 }
-
-//
-// Tests
-//
 
 describe("ingestHttpRequestForSaml", () => {
   it("saves the request and returns undefined when no SAML step is detected", async () => {

@@ -92,7 +92,6 @@ export function newTracingStoppedEvent(): TracingStoppedEvent {
 export type TabTracingStartedEvent = TracingLifecycleEventBase & {
   type: "TabTracingStarted";
   tabId: number;
-  // The tab that opened this tab. Absent for the tab where the tracing started.
   openerTabId?: number;
 };
 

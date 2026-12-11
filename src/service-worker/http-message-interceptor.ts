@@ -54,7 +54,6 @@ function onFetchRequestPausedEvent(
   }
 
   (async (tabId: number, requestPausedEvent: Protocol.Fetch.RequestPausedEvent) => {
-    // Ignore non-http URLs like chrome://
     const isHttpUrl = requestPausedEvent.request.url.startsWith("http");
 
     const ongoingTracingSessionId = await getOngoingTracingSessionId();
@@ -157,10 +156,6 @@ function isRedirectResponse(requestPausedEvent: Protocol.Fetch.RequestPausedEven
     requestPausedEvent.responseStatusCode < 400
   );
 }
-
-//
-// Type guards
-//
 
 function isRequestPausedEvent(u: unknown): u is Protocol.Fetch.RequestPausedEvent {
   // Only validate the properties we use

@@ -52,10 +52,6 @@ export function getSamlLogTypesByInitiator(
   return samlLogTypesByInitiator[initiator ?? "sp"];
 }
 
-//
-// Debug utilities
-//
-
 export const debugSsoFlow =
   import.meta.env.MODE === "development" ? debugSsoFlowImpl : () => Promise.resolve();
 

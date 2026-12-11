@@ -361,14 +361,12 @@ describe("parseSamlpResponseXml", () => {
     if (!result.issuer || result.issuer instanceof Error) return;
     expect(result.issuer.$$content).toBe("https://idp.example.org");
 
-    // Status
     expect(result.status).not.toBeInstanceOf(Error);
     if (result.status instanceof Error) return;
     expect(result.status.statusCode).not.toBeInstanceOf(Error);
     if (result.status.statusCode instanceof Error) return;
     expect(result.status.statusCode.$value).toBe("urn:oasis:names:tc:SAML:2.0:status:Success");
 
-    // Assertion
     expect(result.assertions).toBeDefined();
     expect(result.assertions).not.toBeInstanceOf(Error);
     if (!result.assertions || result.assertions instanceof Error) return;
@@ -380,26 +378,22 @@ describe("parseSamlpResponseXml", () => {
     if (assertion.issuer instanceof Error) return;
     expect(assertion.issuer.$$content).toBe("https://idp.example.org");
 
-    // Subject
     expect(assertion.subject).not.toBeInstanceOf(Error);
     if (!assertion.subject || assertion.subject instanceof Error) return;
     expect(assertion.subject.nameId).not.toBeInstanceOf(Error);
     if (assertion.subject.nameId instanceof Error) return;
     expect(assertion.subject.nameId?.$$content).toBe("user@example.com");
 
-    // Conditions
     expect(assertion.conditions).not.toBeInstanceOf(Error);
     if (!assertion.conditions || assertion.conditions instanceof Error) return;
     expect(assertion.conditions.$notBefore).toBe("2026-01-01T00:00:00Z");
     expect(assertion.conditions.$notOnOrAfter).toBe("2026-01-01T00:05:00Z");
 
-    // AuthnStatement
     expect(assertion.authnStatements).not.toBeInstanceOf(Error);
     if (!assertion.authnStatements || assertion.authnStatements instanceof Error) return;
     expect(assertion.authnStatements.length).toBe(1);
     expect(assertion.authnStatements[0]!.$sessionIndex).toBe("_session123");
 
-    // AttributeStatement
     expect(assertion.attributeStatements).not.toBeInstanceOf(Error);
     if (!assertion.attributeStatements || assertion.attributeStatements instanceof Error) return;
     expect(assertion.attributeStatements.length).toBe(1);
@@ -466,14 +460,12 @@ describe("parseSamlpResponseXml", () => {
     if (!result.issuer || result.issuer instanceof Error) return;
     expect(result.issuer.$$content).toBe("https://idp.example.org");
 
-    // Status
     expect(result.status).not.toBeInstanceOf(Error);
     if (result.status instanceof Error) return;
     expect(result.status.statusCode).not.toBeInstanceOf(Error);
     if (result.status.statusCode instanceof Error) return;
     expect(result.status.statusCode.$value).toBe("urn:oasis:names:tc:SAML:2.0:status:Success");
 
-    // Assertion
     expect(result.assertions).toBeDefined();
     expect(result.assertions).not.toBeInstanceOf(Error);
     if (!result.assertions || result.assertions instanceof Error) return;
@@ -482,7 +474,6 @@ describe("parseSamlpResponseXml", () => {
     const assertion = result.assertions[0]!;
     expect(assertion.$id).toBe("_assert123");
 
-    // Subject
     expect(assertion.subject).not.toBeInstanceOf(Error);
     if (!assertion.subject || assertion.subject instanceof Error) return;
     expect(assertion.subject.nameId).not.toBeInstanceOf(Error);
@@ -635,12 +626,10 @@ describe("parseSamlpResponseXml", () => {
     if (!result.assertions || result.assertions instanceof Error) return;
     const assertion = result.assertions[0]!;
 
-    // Signature
     expect(assertion.signature).toBeDefined();
     expect(assertion.signature).not.toBeInstanceOf(Error);
     if (!assertion.signature || assertion.signature instanceof Error) return;
 
-    // SignedInfo
     expect(assertion.signature.signedInfo).not.toBeInstanceOf(Error);
     if (assertion.signature.signedInfo instanceof Error) return;
 
@@ -657,12 +646,10 @@ describe("parseSamlpResponseXml", () => {
       "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
     );
 
-    // Reference
     expect(signedInfo.reference).not.toBeInstanceOf(Error);
     if (signedInfo.reference instanceof Error) return;
     expect(signedInfo.reference.$uri).toBe("#_assert_sig");
 
-    // Transforms
     expect(signedInfo.reference.transforms).not.toBeInstanceOf(Error);
     if (!signedInfo.reference.transforms || signedInfo.reference.transforms instanceof Error)
       return;
@@ -674,7 +661,6 @@ describe("parseSamlpResponseXml", () => {
       "http://www.w3.org/2001/10/xml-exc-c14n#",
     );
 
-    // DigestMethod / DigestValue
     expect(signedInfo.reference.digestMethod).not.toBeInstanceOf(Error);
     if (signedInfo.reference.digestMethod instanceof Error) return;
     expect(signedInfo.reference.digestMethod.$algorithm).toBe(
@@ -684,12 +670,10 @@ describe("parseSamlpResponseXml", () => {
     if (signedInfo.reference.digestValue instanceof Error) return;
     expect(signedInfo.reference.digestValue.$$content).toBe("abc123digest==");
 
-    // SignatureValue
     expect(assertion.signature.signatureValue).not.toBeInstanceOf(Error);
     if (assertion.signature.signatureValue instanceof Error) return;
     expect(assertion.signature.signatureValue.$$content).toBe("sigvalue123==");
 
-    // KeyInfo / X509Data
     expect(assertion.signature.keyInfo).not.toBeInstanceOf(Error);
     if (!assertion.signature.keyInfo || assertion.signature.keyInfo instanceof Error) return;
     expect(assertion.signature.keyInfo.x509Data).not.toBeInstanceOf(Error);

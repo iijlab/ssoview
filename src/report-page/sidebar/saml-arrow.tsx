@@ -88,11 +88,9 @@ type SamlArrowShapeParams = {
   turnX: number;
 };
 
-/**
- * Build the SVG path of a SAML arrow and the height it needs.
- * The incoming leg runs from startX to turnX below the line at startY, and the outgoing leg from
- * turnX to endX below the line at endY. With both legs, they join into a U-turn left of turnX.
- */
+// Build the SVG path of a SAML arrow and the height it needs.
+// The incoming leg runs from startX to turnX below the line at startY, and the outgoing leg from
+// turnX to endX below the line at endY. With both legs, they join into a U-turn left of turnX.
 function buildSamlArrowShape({
   recordedLegs,
   startX,

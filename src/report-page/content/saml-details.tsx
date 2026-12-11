@@ -52,7 +52,6 @@ export function SamlDetails({ kind, rawXml }: SamlDetailsProps) {
         </section>
       ))}
 
-      {/* XML Section */}
       <section>
         <h3 className="mb-4 text-2xl font-bold">XML</h3>
         <div className="overflow-auto rounded-lg border border-gray-800 bg-gray-900 p-4">

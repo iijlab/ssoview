@@ -13,10 +13,6 @@ import {
 import { type DerivedSsoFlow, type SsoFlowInitiator } from "@/core/sso/sso-flow.ts";
 import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
-//
-// SessionOverview
-//
-
 type SessionData = {
   sessionStartTime: string;
   sessionEndTime: string;
@@ -38,7 +34,6 @@ export function buildSessionData(
   const authnRequest = authnRequestXml ? parseSamlpAuthnRequestXml(authnRequestXml) : undefined;
   const response = responseXml ? parseSamlpResponseXml(responseXml) : undefined;
 
-  // Extract fields (fall back to "N/A" if error or undefined)
   const samlVersion =
     authnRequest && !(authnRequest instanceof Error) && !(authnRequest.$version instanceof Error)
       ? authnRequest.$version
@@ -235,10 +230,6 @@ function describeStatusCode(shortStatusCode: string): string {
 
   return Object.hasOwn(descriptions, shortStatusCode) ? descriptions[shortStatusCode]! : "";
 }
-
-//
-// SamlDetails
-//
 
 type SamlMessageDetails = {
   sections: SamlMessageSection[];
@@ -703,17 +694,12 @@ function buildSignatureFields(
   ].filter((f) => f.value !== "");
 }
 
-// Convert Error to undefined for easier handling
 function unwrap<T>(value: T | Error | undefined): T | undefined {
   if (value === undefined || value instanceof Error) {
     return undefined;
   }
   return value;
 }
-
-//
-// HttpDetails
-//
 
 type HttpMessageDetails = HttpRequestDetails | HttpResponseDetails;
 

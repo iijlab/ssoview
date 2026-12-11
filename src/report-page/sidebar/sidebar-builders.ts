@@ -9,10 +9,6 @@ import { getSamlLogTypesByInitiator } from "@/core/sso/sso-flow.ts";
 import { type HttpMessageRecord } from "@/report-page/common/types.ts";
 import { getHttpStatusText, toLocalDateTimeText } from "@/report-page/common/utils.ts";
 
-//
-// SequenceDiagram
-//
-
 type Lane = "user" | "sp" | "idp";
 
 type HttpMessageData = {

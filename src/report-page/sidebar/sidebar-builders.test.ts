@@ -17,10 +17,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-//
-// Helpers
-//
-
 const baseFields = {
   id: "msg-1",
   httpTransactionId: "tx-1",
@@ -56,10 +52,6 @@ beforeEach(() => {
   vi.spyOn(console, "info");
   vi.spyOn(console, "warn");
 });
-
-//
-// Tests
-//
 
 const SP_HOST = "sp.example.com";
 const IDP_HOST = "idp.example.org";

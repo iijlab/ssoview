@@ -43,7 +43,6 @@ export function App() {
     const main = mainRef.current;
 
     const handleScroll = () => {
-      // Skip active section detection during click-triggered scroll
       if (isScrollingByClickRef.current) {
         return;
       }
@@ -51,7 +50,6 @@ export function App() {
       // The section containing this point is considered active
       const triggerPoint = main.scrollTop + main.clientHeight * 0.4;
 
-      // Sort sections by offsetTop (top to bottom)
       const orderedSections = (
         Object.entries(contentSectionRefs.current) as [ContentSectionId, HTMLElement | null][]
       )
@@ -59,9 +57,7 @@ export function App() {
         .toSorted(([, a], [, b]) => a.offsetTop - b.offsetTop);
 
       const activeSection = (() => {
-        // Reached the bottom?
         if (main.scrollHeight <= main.scrollTop + main.clientHeight) {
-          // Activate the last section
           return orderedSections.at(-1);
         } else {
           return (
@@ -83,7 +79,6 @@ export function App() {
       isScrollingByClickRef.current = false;
     };
 
-    // Set initial state
     handleScroll();
 
     main.addEventListener("scroll", handleScroll);
