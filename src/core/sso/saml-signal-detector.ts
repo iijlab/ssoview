@@ -620,7 +620,7 @@ function decodeBase64(b64: string): string | Error {
 
 async function decodeSamlRedirectBindingMessage(b64: string): Promise<string | Error> {
   try {
-    const stream = new Blob([Base64.toUint8Array(b64) as Uint8Array<ArrayBuffer>]) // Fixed for TypeScript 5.9
+    const stream = new Blob([Base64.toUint8Array(b64)])
       .stream()
       .pipeThrough(new DecompressionStream("deflate-raw"));
     const blob = await new Response(stream).blob();
