@@ -32,16 +32,15 @@ const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
       return;
     }
     const downloadUrl = URL.createObjectURL(
-      new Blob([result], {
-        type: "application/har+json", // Set the extension to .har
-      }),
+      // HAR has no registered MIME type. The file name comes from `filename` below.
+      new Blob([result], { type: "application/har+json" }),
     );
     console.debug(`[${tabId}]: Create download URL:`, downloadUrl);
     // React does not await this handler, so an exception here would be an unhandled rejection.
     try {
       await chrome.downloads.download({
         url: downloadUrl,
-        filename: `${id}.json`,
+        filename: `${id}.har`,
         saveAs: true,
       });
     } catch (err) {

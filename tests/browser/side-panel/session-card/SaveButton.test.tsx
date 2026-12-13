@@ -69,6 +69,25 @@ describe("SaveButton", () => {
     );
   });
 
+  test("Click: save as HAR", async () => {
+    const createSpy = vi.spyOn(URL, "createObjectURL");
+    onTestFinished(() => createSpy.mockRestore());
+    const user = userEvent.setup();
+    const { saveButton } = await renderSaveButton("2345");
+    await user.click(saveButton);
+    // assert
+    // The click handler awaits dumpSessionArchive before it downloads
+    await vi.waitFor(() =>
+      expect(chrome.downloads.download).toHaveBeenLastCalledWith(
+        expect.objectContaining({ filename: "2345.har", saveAs: true }),
+      ),
+    );
+    const blob = createSpy.mock.lastCall?.[0] as Blob | undefined;
+    expect(blob?.type).toBe("application/har+json");
+    // The content is saved as dumpSessionArchive returns it
+    expect(await blob?.text()).toBe('{"sessionId": "test-dumpSessionArchive"}');
+  });
+
   test("Click: failure: dumpSessionArchive", async () => {
     errDumpSessionArchive = new Error("TEST: dumpSessionArchive failed");
     const consoleErrorMock = vi.spyOn(console, "error");
