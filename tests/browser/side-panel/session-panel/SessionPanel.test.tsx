@@ -14,6 +14,7 @@ import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.t
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { SidePanelState } from "@/side-panel/config.ts";
+import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
 
 vi.mock("@/common/services/session-manager.ts", () => ({
   getSessionSummaries: vi.fn(async (): Promise<SessionSummary[] | Error> => {
@@ -40,16 +41,19 @@ const TestSessionPanel = ({
   // The panel only shows the sessions it is given. SidePanel loads and updates them.
   const [sessionSummaries, setSessionSummaries] = useState<SessionSummary[]>(testSessions);
   const [headerHeight, _setHeaderHeight] = useState(42);
+  // The panel takes its colors from the theme that SidePanel provides
   return (
-    <SessionPanel
-      tabId={tabId}
-      panelState={panelState}
-      setPanelState={setPanelState}
-      sessionSummaries={sessionSummaries}
-      setSessionSummaries={setSessionSummaries}
-      headerHeight={headerHeight}
-      testId={testId}
-    />
+    <SidePanelThemeProvider>
+      <SessionPanel
+        tabId={tabId}
+        panelState={panelState}
+        setPanelState={setPanelState}
+        sessionSummaries={sessionSummaries}
+        setSessionSummaries={setSessionSummaries}
+        headerHeight={headerHeight}
+        testId={testId}
+      />
+    </SidePanelThemeProvider>
   );
 };
 
