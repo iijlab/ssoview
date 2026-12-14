@@ -5,22 +5,14 @@
 
 // react
 import { Activity, type SyntheticEvent, useEffect, useRef, useState } from "react";
-import {
-  AppBar,
-  Box,
-  createTheme,
-  CssBaseline,
-  Tab,
-  Tabs,
-  ThemeProvider,
-  Toolbar,
-} from "@mui/material";
+import { AppBar, Box, CssBaseline, Tab, Tabs, ThemeProvider, Toolbar } from "@mui/material";
 import { lightGreen } from "@mui/material/colors";
 // side-panel
 import { RecordPanel } from "@/side-panel/record-panel/RecordPanel.tsx";
 import { SessionPanel } from "@/side-panel/session-panel/SessionPanel.tsx";
 import { SidePanelState } from "@/side-panel/config.ts";
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { theme } from "@/side-panel/theme.ts";
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
@@ -189,12 +181,6 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
 };
 
 const SidePanel = ({ tabId, testId }: { tabId: number; testId?: string }) => {
-  const theme = createTheme({
-    palette: {
-      mode: "dark", // Fix it.
-    },
-  });
-
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
