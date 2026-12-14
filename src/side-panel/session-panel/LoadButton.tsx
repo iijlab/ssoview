@@ -57,13 +57,13 @@ const HideInput = ({
             const utf8decoder = new TextDecoder("utf-8", { fatal: true }); // default "utf-8" or "utf8"
             try {
               const har = utf8decoder.decode(new Uint8Array(reader.result));
-              console.debug(`[${tabId}]: Read from "${file.name}":`, JSON.parse(har));
+              // Log the size, not the content, which can be large.
+              // The service parses the text and checks that it is a HAR.
+              console.debug(`[${tabId}]: Read "${file.name}" (${reader.result.byteLength} bytes)`);
               resolve(har);
             } catch (err) {
               if (err instanceof TypeError) {
                 console.error(`[${tabId}]: Failed to TextDecoder.decode:`, err);
-              } else if (err instanceof SyntaxError) {
-                console.error(`[${tabId}]: Failed to JSON.parse:`, err);
               } else {
                 console.error(`[${tabId}]: Failed to read "${file.name}":`, err);
               }

@@ -268,6 +268,11 @@ describe("LoadButton", () => {
     await waitForSessionUpdated(consoleDebugMock);
     expect(hideInput.files).toHaveLength(0);
     expect(consoleInfoMock).toHaveBeenCalledWith(expect.stringMatching(/Loaded "test0.har"/));
+    // Only the name and the size are logged, not the content
+    expect(consoleDebugMock).toHaveBeenCalledWith('[1234]: Read "test0.har" (11 bytes)');
+    const debugArgs = consoleDebugMock.mock.calls.flat();
+    expect(debugArgs).not.toContain('{"id": 123}');
+    expect(debugArgs).not.toContainEqual({ id: 123 });
 
     // [test0.har, test1.har, test2.json]
     // Files are processed concurrently, so the order of the logs is not fixed.
@@ -290,15 +295,19 @@ describe("LoadButton", () => {
     const { hideInput } = await renderLoadButton(testId);
 
     // not_json.har
+    // The text is passed to the service as it is, and the service reports that it is not JSON.
+    const message = "Failed to parse HTTP archive";
+    vi.mocked(loadSessionArchive).mockResolvedValueOnce(new Error(message));
     const notJsonFile = new File(["not_json"], "not_json.har", { type: "application/json" });
     await user.upload(hideInput, notJsonFile);
     await vi.waitFor(() =>
       expect(consoleErrorMock).toHaveBeenLastCalledWith(
-        expect.stringMatching(/Failed to JSON.parse:/),
-        expect.any(SyntaxError),
+        expect.stringMatching(/Failed to loadSessionArchive:/),
+        expect.objectContaining({ message }),
       ),
     );
-    await expectErrorNotification("Failed to load 1 file.", "not_json.har: ");
+    expect(loadSessionArchive).toHaveBeenLastCalledWith(1234, "not_json");
+    await expectErrorNotification("Failed to load 1 file.", `not_json.har: ${message}`);
 
     // decode_error.har
     const decodeErrorFile = new File([new Uint8Array([0x80])], "decode_error.har", {
@@ -510,6 +519,10 @@ describe("LoadButton", () => {
 
   test("Upload files: failure: several files and getSessionSummaries", async () => {
     testSessions = new Error("TEST: getSessionSummaries failed");
+    // The service fails on the text that is not JSON, as the real one does
+    vi.mocked(loadSessionArchive).mockImplementation(async (_tabId, har) =>
+      har === "not_json" ? new Error("Failed to parse HTTP archive") : testIds,
+    );
     const consoleErrorMock = vi.spyOn(console, "error");
     const user = userEvent.setup();
     const { hideInput } = await renderLoadButton(testId);
@@ -531,7 +544,7 @@ describe("LoadButton", () => {
     const items = within(alert).getAllByRole("listitem");
     expect(items.map((li) => li.textContent)).toEqual([
       "empty.har: The file is empty",
-      expect.stringMatching(/^not_json\.har: /),
+      "not_json.har: Failed to parse HTTP archive",
     ]);
     expect(alert.textContent).not.toContain("Failed to update the list.");
   });
