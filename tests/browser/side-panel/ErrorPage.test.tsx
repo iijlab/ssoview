@@ -19,4 +19,14 @@ describe("ErrorPage", () => {
     const errorMsg = screen.getByTestId(testId) as HTMLPreElement;
     expect(errorMsg.innerText).toBe(msg);
   });
+
+  test("Render: in the dark theme of the side panel", () => {
+    render(<ErrorPage msg={msg} testId={testId} />);
+    // error.main of the dark theme, red[500]
+    expect(getComputedStyle(screen.getByRole("heading")).color).toBe("rgb(244, 67, 54)");
+    // background.default of the dark theme, set by CssBaseline
+    expect(getComputedStyle(document.body).backgroundColor).toBe("rgb(18, 18, 18)");
+    // CssBaseline removes the margin of the body, so the page keeps its own
+    expect(screen.getByText("Error:").getBoundingClientRect().left).toBe(8);
+  });
 });
