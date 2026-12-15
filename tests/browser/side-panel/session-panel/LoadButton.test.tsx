@@ -302,7 +302,7 @@ describe("LoadButton", () => {
     await user.upload(hideInput, notJsonFile);
     await vi.waitFor(() =>
       expect(consoleErrorMock).toHaveBeenLastCalledWith(
-        expect.stringMatching(/Failed to loadSessionArchive:/),
+        expect.stringMatching(/Failed to load "not_json.har":/),
         expect.objectContaining({ message }),
       ),
     );
@@ -429,7 +429,7 @@ describe("LoadButton", () => {
     ]);
     await vi.waitFor(() =>
       expect(consoleErrorMock).toHaveBeenLastCalledWith(
-        expect.stringMatching(/Failed to loadSessionArchive:/),
+        expect.stringMatching(/Failed to load "test0.har":/),
         expect.objectContaining({ message }),
       ),
     );
