@@ -12,39 +12,11 @@ import "@fontsource/roboto/latin-400.css";
 import "@fontsource/roboto/latin-500.css";
 import "@fontsource/roboto/latin-700.css";
 // side-panel
-import { SidePanel } from "@/side-panel/SidePanel.tsx";
-import { ErrorPage } from "@/side-panel/ErrorPage.tsx";
-// local
-import { getActiveTabId } from "@/common/utils/chrome-tabs.ts";
+import { loadSidePanelPage } from "@/side-panel/side-panel-page.tsx";
 
 (async () => {
   const rootElm = document.getElementById("root") as HTMLElement;
-
-  // getActiveTabId returns an Error, but chrome.tabs.query can also throw. Show the error page
-  // in both cases, instead of leaving the side panel blank.
-  let tabId: number | Error;
-  try {
-    tabId = await getActiveTabId();
-  } catch (err) {
-    tabId = err instanceof Error ? err : new Error(String(err));
-  }
-  if (tabId instanceof Error) {
-    console.error("Failed to get active tabId:", tabId);
-    // Render Error page
-    createRoot(rootElm).render(
-      <StrictMode>
-        <ErrorPage msg={`Failed to get active tabId: ${tabId}`} />
-      </StrictMode>,
-    );
-    return;
-  }
-
-  // Render React components
-  createRoot(rootElm).render(
-    <StrictMode>
-      <SidePanel tabId={tabId} />
-    </StrictMode>,
-  );
-
-  return;
+  // SidePanel for the active tab, or the error page
+  const page = await loadSidePanelPage();
+  createRoot(rootElm).render(<StrictMode>{page}</StrictMode>);
 })();
