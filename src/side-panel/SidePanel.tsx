@@ -5,22 +5,13 @@
 
 // react
 import { Activity, type SyntheticEvent, useEffect, useRef, useState } from "react";
-import {
-  AppBar,
-  Box,
-  createTheme,
-  CssBaseline,
-  Tab,
-  Tabs,
-  ThemeProvider,
-  Toolbar,
-} from "@mui/material";
-import { lightGreen } from "@mui/material/colors";
+import { AppBar, Box, Tab, Tabs, Toolbar } from "@mui/material";
 // side-panel
 import { RecordPanel } from "@/side-panel/record-panel/RecordPanel.tsx";
 import { SessionPanel } from "@/side-panel/session-panel/SessionPanel.tsx";
 import { SidePanelState } from "@/side-panel/config.ts";
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
@@ -155,7 +146,7 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
           right: "8px",
           zIndex: "calc(infinity)",
           display: panelState === "RECORDING" ? "block" : "none",
-          backgroundColor: lightGreen["A400"],
+          backgroundColor: (theme) => theme.palette.recording,
           width: "10px",
           height: "10px",
           borderRadius: "50%",
@@ -189,19 +180,12 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
 };
 
 const SidePanel = ({ tabId, testId }: { tabId: number; testId?: string }) => {
-  const theme = createTheme({
-    palette: {
-      mode: "dark", // Fix it.
-    },
-  });
-
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
+    <SidePanelThemeProvider>
       <ErrorNotificationProvider>
         <SidePanelContent tabId={tabId} testId={testId} />
       </ErrorNotificationProvider>
-    </ThemeProvider>
+    </SidePanelThemeProvider>
   );
 };
 

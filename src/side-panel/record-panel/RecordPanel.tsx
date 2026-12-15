@@ -6,12 +6,12 @@
 // react
 import React, { useEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
-import { grey } from "@mui/material/colors";
 // side-panel
 import { SessionCardList } from "@/side-panel/session-card/SessionCardList.tsx";
 import { RecordButton } from "@/side-panel/record-panel/RecordButton.tsx";
 import { StopButton } from "@/side-panel/record-panel/StopButton.tsx";
 import { SidePanelState } from "@/side-panel/config.ts";
+import { scrollbarSx } from "@/side-panel/theme.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 
@@ -87,25 +87,14 @@ const RecordPanel = ({
         </Box>
       </Box>
       <Box
-        sx={{
-          marginTop: `${buttonHeight + 8}px`,
-          height: `calc(100vh - ${headerHeight + buttonHeight + 8}px)`,
-          overflowY: "auto",
-          // scrollbar
-          "&::-webkit-scrollbar": {
-            width: "12px", // 8 + 2(left) + 2(right)
+        sx={[
+          {
+            marginTop: `${buttonHeight + 8}px`,
+            height: `calc(100vh - ${headerHeight + buttonHeight + 8}px)`,
+            overflowY: "auto",
           },
-          "&::-webkit-scrollbar-thumb": {
-            backgroundColor: grey[700],
-            borderRadius: "4px",
-            borderLeft: "2px solid transparent",
-            borderRight: "2px solid transparent",
-            backgroundClip: "padding-box",
-          },
-          "&::-webkit-scrollbar-thumb:hover": {
-            backgroundColor: grey[600],
-          },
-        }}
+          scrollbarSx,
+        ]}
       >
         <SessionCardList
           tabId={tabId}
