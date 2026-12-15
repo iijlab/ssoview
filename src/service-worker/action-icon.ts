@@ -14,8 +14,16 @@ const BadgeColor = {
 type BadgeColor = (typeof BadgeColor)[keyof typeof BadgeColor];
 
 const IconPath = {
-  ACTIVE: "../image/id-card-active-128x128.png",
-  DEFAULT: "../image/id-card-default-128x128.png",
+  ACTIVE: {
+    16: "images/icon-active16.png",
+    24: "images/icon-active24.png",
+    32: "images/icon-active32.png",
+  },
+  DEFAULT: {
+    16: "images/icon16.png",
+    24: "images/icon24.png",
+    32: "images/icon32.png",
+  },
 } as const;
 
 type IconPath = (typeof IconPath)[keyof typeof IconPath];
