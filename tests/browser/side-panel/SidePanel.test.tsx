@@ -156,6 +156,18 @@ describe("SidePanel", () => {
     );
     await expectErrorNotification("Failed to load the list.", "TEST: getSessionSummaries failed");
   });
+
+  test("Render: failure: getSessionSummaries throws", async () => {
+    const err = new Error("TEST: getSessionSummaries threw");
+    vi.mocked(getSessionSummaries).mockRejectedValueOnce(err);
+    const consoleErrorMock = vi.spyOn(console, "error");
+    render(<SidePanel tabId={tabId} />);
+    await expectErrorNotification("Failed to load the list.", "TEST: getSessionSummaries threw");
+    expect(consoleErrorMock).toHaveBeenCalledWith(
+      expect.stringMatching(/Failed to getSessionSummaries:/),
+      err,
+    );
+  });
 });
 
 describe("SidePanel: PubSub", () => {
@@ -220,6 +232,50 @@ describe("SidePanel: PubSub", () => {
       testSessions,
     );
     // The list is left as it was, and the failure is only logged
+    expect(screen.getAllByTestId(testId)).toHaveLength(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  test("SessionUpdateEvent: failure: getSessionSummaries throws", async () => {
+    const consoleErrorMock = vi.spyOn(console, "error");
+    render(<SidePanel tabId={tabId} testId={testId} />);
+    expect(await screen.findAllByTestId(testId)).toHaveLength(1);
+    expect(sessionUpdateHandlers).toHaveLength(1);
+
+    const err = new Error("TEST: getSessionSummaries threw");
+    vi.mocked(getSessionSummaries).mockRejectedValueOnce(err);
+    // The handler does not throw, so that the exception does not become an unhandled rejection
+    await sessionUpdateHandlers[0]?.(tabId, "test-subscribeSessionUpdateEvent");
+    expect(consoleErrorMock).toHaveBeenCalledWith(
+      expect.stringMatching(/Failed to getSessionSummaries:/),
+      err,
+    );
+    // The list is left as it was, and the failure is only logged
+    expect(screen.getAllByTestId(testId)).toHaveLength(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  test("CaptureTerminatedEvent: failure: getSessionSummaries throws", async () => {
+    const consoleErrorMock = vi.spyOn(console, "error");
+    render(<SidePanel tabId={tabId} testId={testId} />);
+    const recButton = await findRecButton();
+    const user = userEvent.setup();
+    await user.click(recButton);
+    await waitFor(() => expect(recButton.disabled).toBeTruthy());
+    expect(captureTerminatedHandlers).toHaveLength(1);
+
+    const err = new Error("TEST: getSessionSummaries threw");
+    vi.mocked(getSessionSummaries).mockRejectedValueOnce(err);
+    // The handler does not throw, so that the exception does not become an unhandled rejection
+    await act(async () => {
+      await captureTerminatedHandlers[0]?.(tabId, "target_closed");
+    });
+    expect(consoleErrorMock).toHaveBeenCalledWith(
+      expect.stringMatching(/Failed to getSessionSummaries:/),
+      err,
+    );
+    // The recording is stopped, the list is left as it was, and the failure is only logged
+    expect(recButton.disabled).toBeFalsy();
     expect(screen.getAllByTestId(testId)).toHaveLength(1);
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });

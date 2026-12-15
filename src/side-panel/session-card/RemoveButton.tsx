@@ -9,6 +9,7 @@ import { IconButton, type IconButtonOwnProps, Tooltip } from "@mui/material";
 import { DeleteForever } from "@mui/icons-material";
 // side-panel
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
+import { catchError } from "@/side-panel/catch-error.ts";
 // local
 import { deleteSession, getSessionSummaries } from "@/common/services/session-manager.ts";
 import type { SessionSummary } from "@/common/models/session-summary.ts";
@@ -27,7 +28,7 @@ const RemoveButton = ({ tabId, id, setSessionSummaries, testId, ...rest }: Remov
     ev.stopPropagation();
     console.info(`[${tabId}]: Click the Remove button`);
     // Delete the flow
-    const result = await deleteSession(tabId, id);
+    const result = await catchError(() => deleteSession(tabId, id));
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to remove session:`, result);
       notifyError({ title: "Failed to remove.", error: result });
@@ -35,7 +36,7 @@ const RemoveButton = ({ tabId, id, setSessionSummaries, testId, ...rest }: Remov
     }
     console.info(`[${tabId}]: Remove session:`, id);
     // Update SessionCardList
-    const sessions = await getSessionSummaries(tabId);
+    const sessions = await catchError(() => getSessionSummaries(tabId));
     if (sessions instanceof Error) {
       console.error(`[${tabId}]: Failed to getSessionSummaries:`, sessions);
       notifyError({ title: "Failed to update the list.", error: sessions });

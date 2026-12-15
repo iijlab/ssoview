@@ -17,6 +17,8 @@ import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { SidePanelState } from "@/side-panel/config.ts";
+import { stopMonitoring } from "@/common/rpc.ts";
+import { getSessionSummaries } from "@/common/services/session-manager.ts";
 
 vi.mock("@/common/rpc.ts", () => ({
   stopMonitoring: vi.fn(async (_tabId: string): Promise<void | Error> => {
@@ -48,6 +50,8 @@ window.chrome = chrome;
 
 let errGetSessionSummaries: undefined | Error;
 let errStopMonitoring: undefined | Error;
+// Called when the button updates the list
+const setSessionSummariesSpy = vi.fn();
 
 const TestStopButton = () => {
   const tabId: number = 1234;
@@ -58,7 +62,10 @@ const TestStopButton = () => {
       tabId={tabId}
       panelState={panelState}
       setPanelState={setPanelState}
-      setSessionSummaries={setSessionSummaries}
+      setSessionSummaries={(sessions) => {
+        setSessionSummariesSpy(sessions);
+        setSessionSummaries(sessions);
+      }}
     />
   );
 };
@@ -117,5 +124,31 @@ describe("StopButton", () => {
       expect.objectContaining(errGetSessionSummaries),
     );
     await expectErrorNotification("Failed to update the list.", "TEST: getSessionSummaries failed");
+  });
+
+  test("Click STOP: failure: stopMonitoring throws", async () => {
+    vi.mocked(stopMonitoring).mockRejectedValueOnce(new Error("TEST: stopMonitoring threw"));
+    const user = userEvent.setup();
+    const { stopButton } = await renderStopButton();
+    await user.click(stopButton);
+    // assert
+    await expectErrorNotification("Failed to stop recording.", "TEST: stopMonitoring threw");
+    // Still recording, so that it can be pressed again
+    expect(stopButton.disabled).toBeFalsy();
+  });
+
+  test("Click STOP: failure: getSessionSummaries throws", async () => {
+    setSessionSummariesSpy.mockClear();
+    vi.mocked(getSessionSummaries).mockRejectedValueOnce(
+      new Error("TEST: getSessionSummaries threw"),
+    );
+    const user = userEvent.setup();
+    const { stopButton } = await renderStopButton();
+    await user.click(stopButton);
+    // assert
+    await expectErrorNotification("Failed to update the list.", "TEST: getSessionSummaries threw");
+    // Stopped, but the list is not updated
+    expect(stopButton.disabled).toBeTruthy();
+    expect(setSessionSummariesSpy).not.toHaveBeenCalled();
   });
 });

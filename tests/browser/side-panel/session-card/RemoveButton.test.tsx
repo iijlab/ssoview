@@ -16,6 +16,7 @@ import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.t
 import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
 
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { deleteSession, getSessionSummaries } from "@/common/services/session-manager.ts";
 
 vi.mock("@/common/services/session-manager.ts", () => ({
   deleteSession: vi.fn(async (): Promise<void | Error> => {
@@ -31,6 +32,8 @@ window.chrome = chrome;
 
 let testSessions: SessionSummary[] | Error;
 let errDeleteSession: undefined | Error;
+// Called when the button updates the list
+const setSessionSummariesSpy = vi.fn();
 
 beforeEach(() => {
   errDeleteSession = undefined;
@@ -55,7 +58,10 @@ const TestRemoveButton = ({
       size="medium"
       disabled={disabled}
       id={id}
-      setSessionSummaries={setSessionSummaries}
+      setSessionSummaries={(sessions) => {
+        setSessionSummariesSpy(sessions);
+        setSessionSummaries(sessions);
+      }}
       testId={testId}
     />
   );
@@ -146,5 +152,29 @@ describe("RemoveButton", () => {
       expect.any(Error),
     );
     await expectErrorNotification("Failed to update the list.");
+  });
+
+  test("Click: failure: deleteSession throws", async () => {
+    setSessionSummariesSpy.mockClear();
+    vi.mocked(deleteSession).mockRejectedValueOnce(new Error("TEST: deleteSession threw"));
+    const user = userEvent.setup();
+    const { removeButton } = await renderRemoveButton({ disabled: false, id: "2468" });
+    await user.click(removeButton);
+    // assert
+    await expectErrorNotification("Failed to remove.", "TEST: deleteSession threw");
+    expect(setSessionSummariesSpy).not.toHaveBeenCalled();
+  });
+
+  test("Click: failure: getSessionSummaries throws", async () => {
+    setSessionSummariesSpy.mockClear();
+    vi.mocked(getSessionSummaries).mockRejectedValueOnce(
+      new Error("TEST: getSessionSummaries threw"),
+    );
+    const user = userEvent.setup();
+    const { removeButton } = await renderRemoveButton({ disabled: false, id: "3579" });
+    await user.click(removeButton);
+    // assert
+    await expectErrorNotification("Failed to update the list.", "TEST: getSessionSummaries threw");
+    expect(setSessionSummariesSpy).not.toHaveBeenCalled();
   });
 });

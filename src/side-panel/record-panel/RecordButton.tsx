@@ -10,6 +10,7 @@ import { Start } from "@mui/icons-material";
 // side-panel
 import { SidePanelState } from "@/side-panel/config.ts";
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
+import { catchError } from "@/side-panel/catch-error.ts";
 // local
 import { startMonitoring } from "@/common/rpc.ts";
 
@@ -25,7 +26,7 @@ const RecordButton = ({ tabId, panelState, setPanelState, testId, ...rest }: Rec
   const onClickRecord = async () => {
     console.info(`[${tabId}]: Click the Record button`);
     // Send message to service-worker
-    const result = await startMonitoring(tabId);
+    const result = await catchError(() => startMonitoring(tabId));
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to start monitoring:`, result);
       notifyError({ title: "Failed to start recording.", error: result });
