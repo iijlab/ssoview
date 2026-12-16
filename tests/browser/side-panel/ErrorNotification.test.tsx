@@ -71,6 +71,41 @@ describe("ErrorNotification", () => {
     expect(dialog.textContent).toContain("TEST: not an Error");
   });
 
+  test("Show the message of an object that is not an Error", async () => {
+    const { notifyError } = renderProvider();
+    notifyError({ title: "Failed to save.", error: { message: "TEST: not an Error" } });
+    // assert
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toBe("Failed to save.TEST: not an Error");
+  });
+
+  test("Show only the title for an object without a message", async () => {
+    const { notifyError } = renderProvider();
+    notifyError({ title: "Failed to save.", error: { code: 1 } });
+    // assert
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toBe("Failed to save.");
+  });
+
+  test("Show the message of a cause that is not an Error", async () => {
+    const { notifyError } = renderProvider();
+    notifyError({
+      title: "Failed to save.",
+      error: new Error("Unexpected error", { cause: { message: "TEST: thrown" } }),
+    });
+    // assert
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toBe("Failed to save.Unexpected error: TEST: thrown");
+  });
+
+  test("Skip a cause that is an object without a message", async () => {
+    const { notifyError } = renderProvider();
+    notifyError({ title: "Failed to save.", error: new Error("Unexpected error", { cause: {} }) });
+    // assert
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toBe("Failed to save.Unexpected error");
+  });
+
   test("Show the messages of the causes", async () => {
     const { notifyError } = renderProvider();
     const reason = new Error("TEST: another debugger is attached");
@@ -104,6 +139,19 @@ describe("ErrorNotification", () => {
     expect(within(dialog).getByRole("listitem").textContent).toBe(
       "a.har: TEST: load failed: TEST: reason",
     );
+  });
+
+  test("Show the items in place of the error when both are given", async () => {
+    const { notifyError } = renderProvider();
+    notifyError({
+      title: "Failed to load 1 file.",
+      error: new Error("TEST: not shown"),
+      items: [{ name: "a.har", error: new Error("TEST: load failed") }],
+    });
+    // assert
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByRole("listitem").textContent).toBe("a.har: TEST: load failed");
+    expect(dialog.textContent).not.toContain("TEST: not shown");
   });
 
   test("It is a modal dialog named by the title, and its close button takes the focus", async () => {

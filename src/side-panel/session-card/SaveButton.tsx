@@ -9,6 +9,7 @@ import { IconButton, type IconButtonOwnProps, Tooltip } from "@mui/material";
 import { FileDownload } from "@mui/icons-material";
 // side-panel
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
+import { catchError } from "@/side-panel/catch-error.ts";
 // local
 import { dumpSessionArchive } from "@/common/services/session-archiver.ts";
 
@@ -25,7 +26,7 @@ const SaveButton = ({ tabId, id, testId, ...rest }: SaveButtonProps) => {
     ev.stopPropagation();
     console.info(`[${tabId}]: Click the Save button`);
     // Export the flow
-    const result = await dumpSessionArchive(tabId, id);
+    const result = await catchError(() => dumpSessionArchive(tabId, id));
     if (result instanceof Error) {
       console.error(`[${tabId}]: Failed to dump session:`, result);
       notifyError({ title: "Failed to save.", error: result });

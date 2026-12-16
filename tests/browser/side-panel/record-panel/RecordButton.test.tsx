@@ -16,6 +16,7 @@ import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 
 import { SidePanelState } from "@/side-panel/config.ts";
+import { startMonitoring } from "@/common/rpc.ts";
 
 vi.mock("@/common/rpc.ts", () => ({
   startMonitoring: vi.fn(async (_tabId: string): Promise<void | Error> => {
@@ -81,5 +82,16 @@ describe("RecordButton", () => {
       expect.objectContaining(errStartMonitoring),
     );
     await expectErrorNotification("Failed to start recording.", "TEST: startMonitoring failed");
+  });
+
+  test("Click REC: failure: startMonitoring throws", async () => {
+    vi.mocked(startMonitoring).mockRejectedValueOnce(new Error("TEST: startMonitoring threw"));
+    const user = userEvent.setup();
+    const { recButton } = await renderRecordButton();
+    await user.click(recButton);
+    // assert
+    await expectErrorNotification("Failed to start recording.", "TEST: startMonitoring threw");
+    // Still stopped, so that it can be pressed again
+    expect(recButton.disabled).toBeFalsy();
   });
 });

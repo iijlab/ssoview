@@ -13,6 +13,7 @@ import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
 import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
 
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { dumpSessionArchive } from "@/common/services/session-archiver.ts";
 
 vi.mock("@/common/services/session-archiver.ts", () => ({
   dumpSessionArchive: vi.fn(async (): Promise<string | Error> => {
@@ -119,5 +120,18 @@ describe("SaveButton", () => {
     );
     // The object URL is released even though the download failed
     expect(revokeSpy).toHaveBeenCalledOnce();
+  });
+
+  test("Click: failure: dumpSessionArchive throws", async () => {
+    vi.mocked(dumpSessionArchive).mockRejectedValueOnce(
+      new Error("TEST: dumpSessionArchive threw"),
+    );
+    vi.mocked(chrome.downloads.download).mockClear();
+    const user = userEvent.setup();
+    const { saveButton } = await renderSaveButton("2468");
+    await user.click(saveButton);
+    // assert
+    await expectErrorNotification("Failed to save.", "TEST: dumpSessionArchive threw");
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
   });
 });

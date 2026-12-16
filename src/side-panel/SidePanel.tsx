@@ -13,6 +13,7 @@ import { SidePanelState } from "@/side-panel/config.ts";
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
+import { catchError } from "@/side-panel/catch-error.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import {
@@ -50,7 +51,7 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
     {
       const err = subscribeSessionUpdateEvent(
         async (subscribeTabId: number, sessionId: string): Promise<void> => {
-          const result = await getSessionSummaries(subscribeTabId);
+          const result = await catchError(() => getSessionSummaries(subscribeTabId));
           if (result instanceof Error) {
             console.error(`[${subscribeTabId}]: Failed to getSessionSummaries:`, result);
             return;
@@ -82,7 +83,7 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
             state === SidePanelState.RECORDING ? SidePanelState.STOPPED : state,
           );
           // Update SessionCardList
-          const result = await getSessionSummaries(tabId);
+          const result = await catchError(() => getSessionSummaries(tabId));
           if (result instanceof Error) {
             console.error(`[${tabId}]: Failed to getSessionSummaries:`, result);
             return;
@@ -96,7 +97,8 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
       }
     }
     // Initialize
-    getSessionSummaries(tabId).then((result) => {
+    const initialize = async () => {
+      const result = await catchError(() => getSessionSummaries(tabId));
       if (result instanceof Error) {
         console.error(`[${tabId}]: Failed to getSessionSummaries:`, result);
         notifyError({ title: "Failed to load the list.", error: result });
@@ -104,7 +106,10 @@ const SidePanelContent = ({ tabId, testId }: { tabId: number; testId?: string })
       }
       console.debug(`[${tabId}]: Session initialized:`, { sessionSummaries: result });
       setSessionSummaries(result);
-    });
+    };
+    void initialize();
+    // notifyError does not change, and the effect runs only once anyway because of subscribedRef.
+    // It is listed for the lint rule of the dependencies.
   }, [tabId, notifyError]);
 
   const [tabValue, setTabValue] = useState(0);

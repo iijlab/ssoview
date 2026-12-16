@@ -13,6 +13,7 @@ import {
   type ErrorNotificationItem,
   useErrorNotification,
 } from "@/side-panel/error-notification.ts";
+import { catchError } from "@/side-panel/catch-error.ts";
 // local
 import { loadSessionArchive } from "@/common/services/session-archiver.ts";
 import type { SessionSummary } from "@/common/models/session-summary.ts";
@@ -83,17 +84,12 @@ const HideInput = ({
           // Already logged above
           return { name: file.name, error: har };
         }
-        // The services return errors as values, but log an unexpected exception too
-        // instead of letting Promise.allSettled swallow it.
-        try {
-          const ids = await loadSessionArchive(tabId, har);
-          if (ids instanceof Error) {
-            console.error(`[${tabId}]: Failed to loadSessionArchive:`, ids);
-            return { name: file.name, error: ids };
-          }
-        } catch (err) {
-          console.error(`[${tabId}]: Failed to load "${file.name}":`, err);
-          return { name: file.name, error: err };
+        // With catchError, an unexpected exception is logged and reported below like a returned
+        // Error, instead of letting Promise.allSettled swallow it.
+        const ids = await catchError(() => loadSessionArchive(tabId, har));
+        if (ids instanceof Error) {
+          console.error(`[${tabId}]: Failed to load "${file.name}":`, ids);
+          return { name: file.name, error: ids };
         }
         console.info(`[${tabId}]: Loaded "${file.name}"`);
         return undefined;
@@ -118,16 +114,7 @@ const HideInput = ({
     }
 
     // React does not await this handler, so an exception here would be an unhandled rejection.
-    let sessions: Awaited<ReturnType<typeof getSessionSummaries>>;
-    try {
-      sessions = await getSessionSummaries(tabId);
-    } catch (err) {
-      console.error(`[${tabId}]: Failed to getSessionSummaries:`, err);
-      if (failures.length === 0) {
-        notifyError({ title: "Failed to update the list.", error: err });
-      }
-      return;
-    }
+    const sessions = await catchError(() => getSessionSummaries(tabId));
     if (sessions instanceof Error) {
       console.error(`[${tabId}]: Failed to getSessionSummaries:`, sessions);
       if (failures.length === 0) {
