@@ -7,6 +7,7 @@ import type Protocol from "devtools-protocol";
 import {
   type HttpRequest,
   type HttpResponse,
+  isRedirectStatusCode,
   newHttpRequest,
   newHttpResponse,
 } from "@/core/http/http-message.ts";
@@ -165,8 +166,7 @@ async function getGetResponseBodyResponse(
 function isRedirectResponse(requestPausedEvent: Protocol.Fetch.RequestPausedEvent): boolean {
   return (
     requestPausedEvent.responseStatusCode !== undefined &&
-    300 <= requestPausedEvent.responseStatusCode &&
-    requestPausedEvent.responseStatusCode < 400
+    isRedirectStatusCode(requestPausedEvent.responseStatusCode)
   );
 }
 

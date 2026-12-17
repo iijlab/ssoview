@@ -190,6 +190,10 @@ function extractRequestBody(request: Protocol.Network.Request): string {
     .join("");
 }
 
+export function isRedirectStatusCode(statusCode: number): boolean {
+  return 300 <= statusCode && statusCode < 400;
+}
+
 export function getHeaderValue(httpMessage: HttpMessage, key: string): string | undefined {
   const normalizedKey = key.toLowerCase();
   return httpMessage.headers.find((h) => h.name.toLowerCase() === normalizedKey)?.value;

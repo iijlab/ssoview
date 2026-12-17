@@ -10,6 +10,7 @@ import {
   type HttpRequest,
   getHeaderValue,
   isHttpMessage,
+  isRedirectStatusCode,
   newHttpRequest,
   newHttpResponse,
 } from "./http-message.ts";
@@ -172,6 +173,18 @@ describe("isHttpMessage", () => {
   it("returns false for Response without httpTransactionId", () => {
     const { httpTransactionId, ...msg } = validHttpResponse;
     expect(isHttpMessage(msg)).toBe(false);
+  });
+});
+
+describe("isRedirectStatusCode", () => {
+  it.each([
+    [299, false],
+    [300, true],
+    [302, true],
+    [399, true],
+    [400, false],
+  ])("returns the result for %i", (statusCode, expected) => {
+    expect(isRedirectStatusCode(statusCode)).toBe(expected);
   });
 });
 
