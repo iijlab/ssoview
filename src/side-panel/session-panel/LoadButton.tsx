@@ -12,8 +12,8 @@ import { SidePanelState } from "@/side-panel/side-panel-state.ts";
 import {
   type ErrorNotificationItem,
   useErrorNotification,
-} from "@/side-panel/error-notification.ts";
-import { catchError } from "@/side-panel/catch-error.ts";
+} from "@/side-panel/error/error-notification.ts";
+import { catchError } from "@/side-panel/error/catch-error.ts";
 // local
 import { loadSessionArchive } from "@/common/services/session-archiver.ts";
 import type { SessionSummary } from "@/common/models/session-summary.ts";

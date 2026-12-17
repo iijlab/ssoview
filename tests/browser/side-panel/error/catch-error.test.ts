@@ -3,7 +3,7 @@
  * @license BSD-3-Clause
  */
 
-import { catchError } from "@/side-panel/catch-error.ts";
+import { catchError } from "@/side-panel/error/catch-error.ts";
 
 import { describe, expect, test } from "vitest";
 

@@ -11,7 +11,7 @@ import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
 import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 
 import { chrome } from "@/tests/browser/lib/chrome.ts";
 

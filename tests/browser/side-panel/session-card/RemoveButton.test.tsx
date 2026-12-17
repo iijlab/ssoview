@@ -15,7 +15,7 @@ import { chrome } from "@/tests/browser/lib/chrome.ts";
 import { testSessionSummaries } from "@/tests/browser/lib/test-session-summaries.ts";
 import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 import { deleteSession, getSessionSummaries } from "@/common/services/session-manager.ts";
 
 vi.mock("@/common/services/session-manager.ts", () => ({

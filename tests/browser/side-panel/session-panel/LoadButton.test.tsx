@@ -16,7 +16,7 @@ import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notifi
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { SidePanelState } from "@/side-panel/side-panel-state.ts";
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 import { loadSessionArchive } from "@/common/services/session-archiver.ts";
 import { getSessionSummaries } from "@/common/services/session-manager.ts";
 

@@ -8,8 +8,8 @@ import type { ReactElement } from "react";
 // side-panel
 import { SidePanel } from "@/side-panel/SidePanel.tsx";
 import { ErrorPage } from "@/side-panel/ErrorPage.tsx";
-import { catchError } from "@/side-panel/catch-error.ts";
-import { errorMessage } from "@/side-panel/error-message.ts";
+import { catchError } from "@/side-panel/error/catch-error.ts";
+import { errorMessage } from "@/side-panel/error/error-message.ts";
 // local
 import { getActiveTabId } from "@/common/utils/chrome-tabs.ts";
 

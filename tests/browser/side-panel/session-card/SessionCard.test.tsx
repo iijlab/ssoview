@@ -13,7 +13,7 @@ import { chrome } from "@/tests/browser/lib/chrome.ts";
 import { testSessionSummaries as sessions } from "@/tests/browser/lib/test-session-summaries.ts";
 import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { sessionSummaryToCardProps } from "@/side-panel/session-card/session-summary-to-card-props.ts";

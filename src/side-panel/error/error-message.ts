@@ -3,6 +3,10 @@
  * @license BSD-3-Clause
  */
 
+// Tested through the messages shown by the notification and the error page:
+// tests/browser/side-panel/error/ErrorNotificationProvider.test.tsx and
+// tests/browser/side-panel/load-side-panel-page.test.tsx
+
 // The message of an error, or of a value thrown or given in its place
 const messageOf = (value: unknown): string | undefined => {
   if (typeof value === "object" || typeof value === "function") {

@@ -10,8 +10,8 @@ import { Alert, AlertTitle, Box, Dialog } from "@mui/material";
 import {
   type ErrorNotification,
   ErrorNotificationContext,
-} from "@/side-panel/error-notification.ts";
-import { errorMessage } from "@/side-panel/error-message.ts";
+} from "@/side-panel/error/error-notification.ts";
+import { errorMessage } from "@/side-panel/error/error-message.ts";
 
 // Layout of the notification. Adjust these after checking it in the side panel.
 const MARGIN = "16px";

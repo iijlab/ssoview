@@ -9,8 +9,8 @@ import { Fab, type FabOwnProps } from "@mui/material";
 import { Stop } from "@mui/icons-material";
 // side-panel
 import { SidePanelState } from "@/side-panel/side-panel-state.ts";
-import { useErrorNotification } from "@/side-panel/error-notification.ts";
-import { catchError } from "@/side-panel/catch-error.ts";
+import { useErrorNotification } from "@/side-panel/error/error-notification.ts";
+import { catchError } from "@/side-panel/error/catch-error.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { stopMonitoring } from "@/common/rpc.ts";
