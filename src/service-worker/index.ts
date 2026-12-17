@@ -17,6 +17,7 @@ import {
   registerSidePanelCloseHandler,
   registerSidePanelOpenHandler,
 } from "@/service-worker/side-panel.ts";
+import { registerMaxTabIdRecorder } from "@/service-worker/max-tab-id-recorder.ts";
 import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import {
   registerTracingTerminatedHandler,
@@ -34,6 +35,8 @@ function init() {
   );
 
   registerHttpInterceptionHandlers(handleHttpRequestIntercepted, handleHttpResponseIntercepted);
+
+  registerMaxTabIdRecorder();
 
   registerTracingTerminatedHandler(async (tabId) => {
     hideBadge();

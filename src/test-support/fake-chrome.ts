@@ -151,10 +151,16 @@ export function installFakeChrome() {
         addListener: (listener: SidePanelClosedListener) => sidePanelClosedListeners.push(listener),
       },
     },
+    windows: {
+      onCreated: { addListener: () => {} },
+      getAll: async () => [],
+    },
     tabs: {
       onCreated: {
         addListener: (listener: TabCreatedListener) => tabCreatedListeners.push(listener),
       },
+      onReplaced: { addListener: () => {} },
+      query: async () => [],
       get: async (tabId: number) => {
         if (closedTabs.has(tabId)) {
           throw new Error(`No tab with id: ${tabId}.`);
