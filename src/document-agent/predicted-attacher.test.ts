@@ -62,6 +62,7 @@ function idsFrom(first: number, count: number): number[] {
 }
 
 const fetchEnable = ["Fetch.enable", { patterns: [{ resourceType: "Document" }] }];
+const networkEnable = ["Network.enable"];
 
 describe("registerPredictedAttachHandlers", () => {
   it("attaches to the next 16 IDs after the recorded max tab ID, without waiting", async () => {
@@ -72,7 +73,10 @@ describe("registerPredictedAttachHandlers", () => {
     const predictedTabIds = idsFrom(8, 16);
     expect(attach.mock.calls).toEqual(predictedTabIds.map((tabId) => [{ tabId }, "1.3"]));
     expect(sendCommand.mock.calls).toEqual(
-      predictedTabIds.map((tabId) => [{ tabId }, ...fetchEnable]),
+      predictedTabIds.flatMap((tabId) => [
+        [{ tabId }, ...fetchEnable],
+        [{ tabId }, ...networkEnable],
+      ]),
     );
     expect(attach.mock.invocationCallOrder[0]).toBeLessThan(
       sendCommand.mock.invocationCallOrder[0] ?? 0,

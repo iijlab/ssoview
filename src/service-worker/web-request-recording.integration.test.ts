@@ -116,11 +116,19 @@ function webRequest(sw: ServiceWorker, hop: Hop) {
   return {
     beforeRequest: () => sw.fake.emitWebRequest("onBeforeRequest", input),
     sendHeaders: () => sw.fake.emitWebRequest("onSendHeaders", input),
-    respond: () =>
-      sw.fake.emitWebRequest(
-        input.redirectUrl === undefined ? "onResponseStarted" : "onBeforeRedirect",
-        input,
-      ),
+    respond: () => {
+      if (input.redirectUrl !== undefined) {
+        sw.fake.emitWebRequest("onBeforeRedirect", input);
+        return;
+      }
+      sw.fake.emitWebRequest("onResponseStarted", input);
+      sw.fake.emitNetworkEvent(input.tabId, "Network.responseReceived", {
+        requestId: "LOADER",
+        loaderId: "LOADER",
+        type: "Document",
+        response: { url: input.url },
+      });
+    },
     fail: () => sw.fake.emitWebRequest("onErrorOccurred", { ...input, error: "net::ERR_FAILED" }),
     all() {
       this.beforeRequest();
@@ -192,10 +200,17 @@ function isSentinel(flow: Flow) {
   return flow.sessionData.authnRequestXml === makeAuthnRequestXml("sentinel");
 }
 
-// Chrome's events are handled in the order they arrived, so once the request that came after them
-// is recorded, every event before it has been handled. This is how a test shows that something
-// was not recorded. The sentinel's tab must be open as a child tab and the tracing must be going.
+async function waitForWebRequestRecordings() {
+  const { getWebRequestRecording } = await import("@/service-worker/web-request-interceptor.ts");
+  for (const tabId of [-1, parentTabId, childTabId, grandchildTabId, untracedTabId]) {
+    await getWebRequestRecording(tabId);
+  }
+}
+
+// This is how a test shows that something was not recorded. The sentinel's tab must be open as a
+// child tab and the tracing must be going.
 async function recordSentinel(sw: ServiceWorker) {
+  await waitForWebRequestRecordings();
   await redirectToIdp(sw, { requestId: "sentinel", authnId: "sentinel", tabId: otherChildTabId });
   await waitForFlows(sw, (flows) => expect(flows.some(isSentinel)).toBe(true));
 }
@@ -270,7 +285,6 @@ describe("a child tab whose first navigation Fetch could not pause", () => {
         "OutgoingSamlResponse",
         "AuthenticatedResourceResponse",
       ]);
-      // The IdP's page has no body, as webRequest cannot read it.
       expect(recordedMessages(flow!)).toEqual([
         { type: "Request", url: spResourceUrl, capturedBy: "WebRequest", body: "" },
         {

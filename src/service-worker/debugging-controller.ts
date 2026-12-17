@@ -45,7 +45,13 @@ export async function startDebugging(tabId: number): Promise<void | Error> {
 }
 
 export async function startChildTabDebugging(tabId: number): Promise<void | Error> {
-  return (await attachToChildTab(tabId)) ?? (await saveDebuggingStarted(tabId));
+  const attachError = await attachToChildTab(tabId);
+  if (attachError) {
+    return attachError;
+  }
+
+  enableNetwork(tabId);
+  return await saveDebuggingStarted(tabId);
 }
 
 async function saveDebuggingStarted(tabId: number): Promise<void | Error> {
@@ -154,6 +160,15 @@ async function enableFetch(tabId: number): Promise<void | Error> {
   } catch (err) {
     return new Error("Failed to enable fetch", { cause: err });
   }
+}
+
+// Chrome holds the answer during a navigation, and Fetch pauses the next navigation until the
+// recordings before it, which wait for the tracing control, are done. This runs in the tracing
+// control, so waiting for the answer could stop all of them.
+function enableNetwork(tabId: number): void {
+  chrome.debugger.sendCommand({ tabId }, "Network.enable").catch((err) => {
+    console.debug("Failed to enable network:", { tabId, error: err });
+  });
 }
 
 async function enablePageForPredictedAttach(tabId: number): Promise<void | Error> {

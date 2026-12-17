@@ -3,7 +3,11 @@
  * @license BSD-3-Clause
  */
 
-import { type HttpRequest, type HttpResponse } from "@/core/http/http-message.ts";
+import {
+  type HttpRequest,
+  type HttpResponse,
+  isRedirectStatusCode,
+} from "@/core/http/http-message.ts";
 import {
   newHttpRequestFromWebRequest,
   newHttpResponseFromWebRequest,
@@ -15,11 +19,15 @@ import {
   getRecordedTabTracings,
   getTracedTabIds,
 } from "@/core/tracing/tracing-state-query.ts";
+import {
+  cancelAllResponseBodies,
+  collectResponseBody,
+} from "@/service-worker/response-body-collector.ts";
 import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 
 // webRequest records what Fetch does not pause: the requests of a child tab from before
-// SSOView attaches to it. Only the main frame is recorded, and only the headers, not the body, of
-// a response.
+// SSOView attaches to it. Only the main frame is recorded. webRequest cannot read the body of a
+// response, so the body comes from Network.
 
 type OnHttpRequestIntercepted = (tabId: number, httpRequest: HttpRequest) => Promise<void>;
 
@@ -59,8 +67,7 @@ const hops = new Map<string, Hop>();
 let parentTabId: number | undefined;
 
 // webRequest does not pause the request, and the SAML logs are ordered by the ID given when they
-// are recorded, so the recording follows the order in which the events arrived.
-let lastRecording: Promise<unknown> = Promise.resolve();
+// are recorded, so the recording of a tab follows the order in which its events arrived.
 const lastRecordingByTab = new Map<number, Promise<unknown>>();
 
 export function registerWebRequestHandlers(
@@ -117,6 +124,7 @@ export function stopWebRequestRecording(): void {
   // A child tab with a recording still queued can become the parent tab of the next tracing, whose
   // start must not wait for it.
   lastRecordingByTab.clear();
+  cancelAllResponseBodies();
 }
 
 // For a request that Fetch pauses, Chrome delivers onBeforeRequest, then Fetch.requestPaused, then
@@ -180,13 +188,19 @@ function onResponse(
     return;
   }
 
-  const { tabId, statusCode } = details;
+  const { tabId, statusCode, url } = details;
   const responseHeaders = details.responseHeaders ?? [];
+  // Starts here, not when the recording has its turn, so that no event for the body is missed.
+  const responseBody = isRedirectStatusCode(statusCode)
+    ? undefined
+    : collectResponseBody(tabId, url);
   enqueueRecording(tabId, async () => {
     const httpRequest = await hop.httpRequest;
     if (httpRequest === undefined) {
       return;
     }
+    // Outside the tracing control, which must go on while the page loads.
+    const body = await responseBody;
     await runTracingControl(async () => {
       const tracingSessionId = await getTracingSessionIdOfChildTab(tabId);
       if (tracingSessionId !== httpRequest.tracingSessionId) {
@@ -198,7 +212,7 @@ function onResponse(
           tracingSessionId,
           tabId,
           observedAt,
-          { statusCode, responseHeaders },
+          { statusCode, responseHeaders, body },
           httpRequest,
         ),
         httpRequest,
@@ -288,15 +302,14 @@ async function getTracingSessionIdOfChildTab(tabId: number): Promise<string | un
   return tracingSessionId;
 }
 
-// The recordings go one at a time, in the order they were queued. A recording waits for the
-// tracing control, so nothing that runs in the tracing control may wait for a recording, not even
-// through a navigation that Fetch paused.
+// A recording waits for the tracing control, so nothing that runs in the tracing control may wait
+// for a recording, not even through a navigation that Fetch paused.
 function enqueueRecording<T>(tabId: number, task: () => Promise<T>): Promise<T | undefined> {
+  const lastRecording = lastRecordingByTab.get(tabId) ?? Promise.resolve();
   const recording = lastRecording.then(task).catch((err) => {
     console.error("Unexpected error in webRequest recording:", { error: err });
     return undefined;
   });
-  lastRecording = recording;
   lastRecordingByTab.set(tabId, recording);
   void recording.then(() => {
     if (lastRecordingByTab.get(tabId) === recording) {
