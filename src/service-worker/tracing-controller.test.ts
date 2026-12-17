@@ -16,9 +16,11 @@ import {
   startTabTracing,
   stopTabTracing,
 } from "@/service-worker/tab-tracing-controller.ts";
+import { startWebRequestRecording } from "@/service-worker/web-request-interceptor.ts";
 import {
   registerTracingTerminatedHandler,
   releaseIfStillNotToCapture,
+  resumeWebRequestRecording,
   traceOrReleaseCreatedTab,
   startTracing,
   stopTracing,
@@ -39,6 +41,11 @@ vi.mock("@/service-worker/tab-tracing-controller.ts", () => ({
   registerTabTracingTerminatedHandler: vi.fn(),
   startTabTracing: vi.fn(),
   stopTabTracing: vi.fn(),
+}));
+
+vi.mock("@/service-worker/web-request-interceptor.ts", () => ({
+  startWebRequestRecording: vi.fn(),
+  stopWebRequestRecording: vi.fn(),
 }));
 
 type TabTracingTerminatedHandler = (
@@ -97,6 +104,14 @@ describe("startTracing", () => {
     expect(vi.mocked(saveTracingLifecycleEvent).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(startTabTracing).mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it("does not start recording through webRequest when the event cannot be saved", async () => {
+    vi.mocked(saveTracingLifecycleEvent).mockResolvedValue(new Error("error"));
+
+    await startTracing(1);
+
+    expect(startWebRequestRecording).not.toHaveBeenCalled();
   });
 
   it("starts even when the stray predicted attaches cannot be looked up", async () => {
@@ -162,6 +177,21 @@ describe("startTracing", () => {
 
     expect(result).toBe(error);
     expect(startTabTracing).not.toHaveBeenCalled();
+  });
+});
+
+describe("resumeWebRequestRecording", () => {
+  it("does not start recording through webRequest when it cannot tell", async () => {
+    const error = new Error("error");
+    vi.mocked(isTracing).mockResolvedValue(error);
+
+    await resumeWebRequestRecording();
+
+    expect(startWebRequestRecording).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      "Failed to tell whether tracing is in progress:",
+      { error },
+    );
   });
 });
 
