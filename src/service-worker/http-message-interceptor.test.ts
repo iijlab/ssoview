@@ -85,10 +85,15 @@ function makeResponsePausedEvent(responseStatusCode: number): Protocol.Fetch.Req
   } as unknown as Protocol.Fetch.RequestPausedEvent;
 }
 
+const captureEveryTab = {
+  isTabToCapture: async () => true,
+  onTabNotToCapture: vi.fn(),
+};
+
 describe("registerHttpInterceptionHandlers", () => {
   it("gives the request the ongoing tracing session and the tab", async () => {
     const onHttpRequestIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(onHttpRequestIntercepted, vi.fn());
+    registerHttpInterceptionHandlers(onHttpRequestIntercepted, vi.fn(), captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeRequestPausedEvent());
 
@@ -99,9 +104,31 @@ describe("registerHttpInterceptionHandlers", () => {
     );
   });
 
+  it("continues the request of a tab not to capture without saving it, then hands the tab over", async () => {
+    const onHttpRequestIntercepted = vi.fn();
+    const onTabNotToCapture = vi.fn();
+    registerHttpInterceptionHandlers(onHttpRequestIntercepted, vi.fn(), {
+      isTabToCapture: async () => false,
+      onTabNotToCapture,
+    });
+
+    fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeRequestPausedEvent());
+
+    await vi.waitFor(() => expect(onTabNotToCapture).toHaveBeenCalledExactlyOnceWith(1));
+    expect(onHttpRequestIntercepted).not.toHaveBeenCalled();
+    expect(sendCommand).toHaveBeenCalledExactlyOnceWith(
+      { tabId: 1 },
+      "Fetch.continueRequest",
+      expect.anything(),
+    );
+    expect(sendCommand.mock.invocationCallOrder[0]).toBeLessThan(
+      onTabNotToCapture.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
   it("gives the response the ongoing tracing session and the tab", async () => {
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(302));
 
@@ -116,7 +143,7 @@ describe("registerHttpInterceptionHandlers", () => {
   it("skips the request but continues it when no tracing session is ongoing", async () => {
     vi.mocked(getOngoingTracingSessionId).mockResolvedValue(undefined);
     const onHttpRequestIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(onHttpRequestIntercepted, vi.fn());
+    registerHttpInterceptionHandlers(onHttpRequestIntercepted, vi.fn(), captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeRequestPausedEvent());
 
@@ -133,7 +160,7 @@ describe("registerHttpInterceptionHandlers", () => {
   it("skips the response but continues it when no tracing session is ongoing", async () => {
     vi.mocked(getOngoingTracingSessionId).mockResolvedValue(undefined);
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(200));
 
@@ -157,7 +184,7 @@ describe("registerHttpInterceptionHandlers", () => {
       method === "Fetch.getResponseBody" ? { body: "<html></html>", base64Encoded: false } : {},
     );
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(200));
 
@@ -179,7 +206,7 @@ describe("registerHttpInterceptionHandlers", () => {
 
   it("does not send Fetch.getResponseBody for redirects", async () => {
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(302));
 
@@ -198,7 +225,7 @@ describe("registerHttpInterceptionHandlers", () => {
 
   it("pairs the response with the saved request of the same request ID", async () => {
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(302));
 
@@ -216,7 +243,7 @@ describe("registerHttpInterceptionHandlers", () => {
   it("skips the response but continues it when no paired request is saved", async () => {
     vi.mocked(findHttpRequestByFetchRequestId).mockResolvedValue(undefined);
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(200));
 
@@ -237,7 +264,7 @@ describe("registerHttpInterceptionHandlers", () => {
   it("skips the response but continues it when the paired request cannot be found", async () => {
     vi.mocked(findHttpRequestByFetchRequestId).mockResolvedValue(new Error("error"));
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(200));
 
@@ -257,7 +284,7 @@ describe("registerHttpInterceptionHandlers", () => {
       }
     });
     const onHttpResponseIntercepted = vi.fn();
-    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted);
+    registerHttpInterceptionHandlers(vi.fn(), onHttpResponseIntercepted, captureEveryTab);
 
     fireDebuggerEvent({ tabId: 1 }, "Fetch.requestPaused", makeResponsePausedEvent(200));
 

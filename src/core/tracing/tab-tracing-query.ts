@@ -14,10 +14,7 @@ export function isTabTracingTerminated(
   tabId: number,
   at: string,
 ): boolean {
-  const tabTracingStartedEvent = tracingLifecycleEvents.findLast(
-    (e): e is TabTracingStartedEvent =>
-      e.type === "TabTracingStarted" && e.tabId === tabId && e.recordedAt <= at,
-  );
+  const tabTracingStartedEvent = findTabTracingStartedEvent(tracingLifecycleEvents, tabId, at);
   if (tabTracingStartedEvent === undefined) {
     return false;
   }
@@ -38,4 +35,25 @@ export function isTabTracingTerminated(
     (tabTracingStartedEvent.openerTabId !== undefined &&
       detachedByChrome(tabTracingStartedEvent.openerTabId))
   );
+}
+
+function findTabTracingStartedEvent(
+  tracingLifecycleEvents: TracingLifecycleEvent[],
+  tabId: number,
+  at: string,
+): TabTracingStartedEvent | undefined {
+  const isStartOfTab = (e: TracingLifecycleEvent): e is TabTracingStartedEvent =>
+    e.type === "TabTracingStarted" && e.tabId === tabId;
+  const startedBefore = tracingLifecycleEvents.findLast(
+    (e): e is TabTracingStartedEvent => isStartOfTab(e) && e.recordedAt <= at,
+  );
+  if (startedBefore) {
+    return startedBefore;
+  }
+  const next = tracingLifecycleEvents.find(
+    (e) =>
+      at < e.recordedAt &&
+      (isStartOfTab(e) || e.type === "TracingStarted" || e.type === "TracingStopped"),
+  );
+  return next?.type === "TabTracingStarted" ? next : undefined;
 }

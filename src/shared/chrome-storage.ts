@@ -53,3 +53,9 @@ export async function getSessionStorageBytesInUse(key: string | null): Promise<n
     return new Error("Failed to get bytes in use from session storage", { cause: err });
   }
 }
+
+export function registerSessionStorageChangedHandler(
+  onChanged: (changes: Record<string, chrome.storage.StorageChange>) => void,
+): void {
+  chrome.storage.session.onChanged.addListener(onChanged);
+}

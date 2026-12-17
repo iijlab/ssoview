@@ -28,6 +28,7 @@ function toJsonValue(value: unknown): unknown {
 export function installFakeChrome() {
   const storage = new Map<string, unknown>();
   const attachedTabs = new Set<number>();
+  const otherDebuggerTabs = new Set<number>();
   // Like Chrome, requests pause only after Fetch.enable on the current attachment.
   const fetchEnabledTabs = new Set<number>();
   const messageListeners: MessageListener[] = [];
@@ -37,6 +38,7 @@ export function installFakeChrome() {
   const tabCreatedListeners: TabCreatedListener[] = [];
   const tabsWithoutSidePanel = new Set<number>();
   const closedTabs = new Set<number>();
+  const openerTabIds = new Map<number, number>();
   const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
 
   const fakeChrome = {
@@ -89,6 +91,7 @@ export function installFakeChrome() {
         if (closedTabs.has(tabId)) {
           throw new Error(`No tab with given id ${tabId}.`);
         }
+        // Like Chrome, another client such as DevTools does not keep this extension from attaching.
         if (attachedTabs.has(tabId)) {
           throw new Error(`Another debugger is already attached to the tab with id: ${tabId}.`);
         }
@@ -102,7 +105,7 @@ export function installFakeChrome() {
         // Explicit detach does not fire onDetach.
       }),
       getTargets: async () =>
-        [...attachedTabs].map((tabId) => ({
+        [...attachedTabs, ...otherDebuggerTabs].map((tabId) => ({
           id: String(tabId),
           tabId,
           attached: true,
@@ -122,6 +125,8 @@ export function installFakeChrome() {
           switch (method) {
             case "Fetch.enable":
               fetchEnabledTabs.add(tabId);
+              return;
+            case "Page.enable":
               return;
             case "Fetch.continueRequest":
             case "Fetch.continueResponse":
@@ -151,15 +156,22 @@ export function installFakeChrome() {
         addListener: (listener: SidePanelClosedListener) => sidePanelClosedListeners.push(listener),
       },
     },
+    windows: {
+      onCreated: { addListener: () => {} },
+      getAll: async () => [],
+    },
     tabs: {
       onCreated: {
         addListener: (listener: TabCreatedListener) => tabCreatedListeners.push(listener),
       },
+      onReplaced: { addListener: () => {} },
+      query: async () => [],
       get: async (tabId: number) => {
         if (closedTabs.has(tabId)) {
           throw new Error(`No tab with id: ${tabId}.`);
         }
-        return { id: tabId };
+        const openerTabId = openerTabIds.get(tabId);
+        return { id: tabId, ...(openerTabId === undefined ? {} : { openerTabId }) };
       },
     },
   };
@@ -183,6 +195,12 @@ export function installFakeChrome() {
     }
   }
 
+  // Chrome creates the tab before tabs.onCreated reaches the service worker. Any tab ID that is
+  // not closed exists, so only a tab with an opener needs creating.
+  const createTab = (tabId: number, openerTabId: number) => {
+    openerTabIds.set(tabId, openerTabId);
+  };
+
   return {
     chrome: fakeChrome,
     responseBodies,
@@ -195,9 +213,20 @@ export function installFakeChrome() {
       }
     },
     closeSidePanel,
+    async attachAsPredicted(tabId: number) {
+      await fakeChrome.debugger.attach({ tabId }, "1.3");
+      await fakeChrome.debugger.sendCommand({ tabId }, "Fetch.enable");
+    },
+    attachOtherDebugger(tabId: number) {
+      otherDebuggerTabs.add(tabId);
+    },
+    createTab,
     // openerTabId is absent when no tab opened it.
     openTab(tabId: number, openerTabId?: number) {
       tabsWithoutSidePanel.add(tabId);
+      if (openerTabId !== undefined) {
+        createTab(tabId, openerTabId);
+      }
       for (const listener of tabCreatedListeners) {
         listener({ id: tabId, ...(openerTabId === undefined ? {} : { openerTabId }) });
       }

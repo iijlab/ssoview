@@ -7,6 +7,7 @@ import { publishSsoFlowUpdatedEvent } from "@/application/sso-flow-updated-event
 import { registerStartTracingCommandHandler } from "@/application/start-tracing-command.ts";
 import { registerStopTracingCommandHandler } from "@/application/stop-tracing-command.ts";
 import { publishTracingTerminatedEvent } from "@/application/tracing-terminated-event.ts";
+import { type HttpRequest, type HttpResponse } from "@/core/http/http-message.ts";
 import { ingestHttpRequestForSaml, ingestHttpResponseForSaml } from "@/core/sso/saml-ingestor.ts";
 import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import { BadgeColor, hideBadge, showBadge } from "@/service-worker/action-icon.ts";
@@ -16,10 +17,13 @@ import {
   registerSidePanelCloseHandler,
   registerSidePanelOpenHandler,
 } from "@/service-worker/side-panel.ts";
+import { registerMaxTabIdRecorder } from "@/service-worker/max-tab-id-recorder.ts";
 import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import {
+  isTabToCapture,
   registerTracingTerminatedHandler,
-  startChildTabTracing,
+  releaseIfStillNotToCapture,
+  traceOrReleaseCreatedTab,
   startTracing,
   stopTracing,
 } from "@/service-worker/tracing-controller.ts";
@@ -32,30 +36,28 @@ function init() {
     runTracingControl(() => handleStopTracingCommand(tabId)),
   );
 
-  registerHttpInterceptionHandlers(
-    async (tabId, httpRequest) => {
-      const ssoTraceId = await ingestHttpRequestForSaml(httpRequest);
-      if (ssoTraceId instanceof Error) {
-        console.warn("Failed to process HTTP request:", ssoTraceId);
-      } else if (ssoTraceId !== undefined) {
-        const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
-        if (publishError) {
-          console.warn("Failed to publish SSO flow updated event:", publishError);
-        }
+  registerHttpInterceptionHandlers(handleHttpRequestIntercepted, handleHttpResponseIntercepted, {
+    isTabToCapture: async (tabId) => {
+      const tabToCapture = await isTabToCapture(tabId);
+      if (tabToCapture instanceof Error) {
+        console.warn("Failed to decide whether to capture the tab:", {
+          tabId,
+          error: tabToCapture,
+        });
+        return false;
       }
+      return tabToCapture;
     },
-    async (tabId, httpResponse, pairedHttpRequest) => {
-      const ssoTraceId = await ingestHttpResponseForSaml(httpResponse, pairedHttpRequest);
-      if (ssoTraceId instanceof Error) {
-        console.warn("Failed to process HTTP response:", ssoTraceId);
-      } else if (ssoTraceId !== undefined) {
-        const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
-        if (publishError) {
-          console.warn("Failed to publish SSO flow updated event:", publishError);
+    onTabNotToCapture: (tabId) =>
+      runTracingControl(async () => {
+        const releaseError = await releaseIfStillNotToCapture(tabId);
+        if (releaseError) {
+          console.warn("Failed to release the tab:", { tabId, error: releaseError });
         }
-      }
-    },
-  );
+      }),
+  });
+
+  registerMaxTabIdRecorder();
 
   registerTracingTerminatedHandler(async (tabId) => {
     hideBadge();
@@ -85,13 +87,13 @@ function init() {
 
   chrome.tabs.onCreated.addListener((tab) => {
     const { id: tabId, openerTabId } = tab;
-    if (tabId === undefined || openerTabId === undefined) {
+    if (tabId === undefined) {
       return;
     }
     runTracingControl(async () => {
-      const startError = await startChildTabTracing(tabId, openerTabId);
-      if (startError) {
-        console.warn("Failed to start tracing the child tab:", { tabId, error: startError });
+      const traceError = await traceOrReleaseCreatedTab(tabId, openerTabId);
+      if (traceError) {
+        console.warn("Failed to handle the created tab:", { tabId, error: traceError });
       }
     }).catch((err) => {
       console.error("Unexpected error in tabs.onCreated event:", { error: err });
@@ -100,6 +102,37 @@ function init() {
 
   if (import.meta.env.MODE === "development") {
     registerDevCommands();
+  }
+}
+
+async function handleHttpRequestIntercepted(
+  tabId: number,
+  httpRequest: HttpRequest,
+): Promise<void> {
+  const ssoTraceId = await ingestHttpRequestForSaml(httpRequest);
+  if (ssoTraceId instanceof Error) {
+    console.warn("Failed to process HTTP request:", ssoTraceId);
+  } else if (ssoTraceId !== undefined) {
+    const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
+    if (publishError) {
+      console.warn("Failed to publish SSO flow updated event:", publishError);
+    }
+  }
+}
+
+async function handleHttpResponseIntercepted(
+  tabId: number,
+  httpResponse: HttpResponse,
+  pairedHttpRequest: HttpRequest,
+): Promise<void> {
+  const ssoTraceId = await ingestHttpResponseForSaml(httpResponse, pairedHttpRequest);
+  if (ssoTraceId instanceof Error) {
+    console.warn("Failed to process HTTP response:", ssoTraceId);
+  } else if (ssoTraceId !== undefined) {
+    const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
+    if (publishError) {
+      console.warn("Failed to publish SSO flow updated event:", publishError);
+    }
   }
 }
 

@@ -11,6 +11,7 @@ import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-reposito
 import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import {
   registerDebuggingTerminatedHandler,
+  startChildTabDebugging,
   startDebugging,
   stopDebugging,
 } from "@/service-worker/debugging-controller.ts";
@@ -46,7 +47,8 @@ export async function startTabTracing(tabId: number, openerTabId?: number): Prom
     return saveError;
   }
 
-  const startError = await startDebugging(tabId);
+  const startError =
+    openerTabId === undefined ? await startDebugging(tabId) : await startChildTabDebugging(tabId);
   if (startError) {
     const saveError = await saveTracingLifecycleEvent(newTabTracingStoppedEvent(tabId));
     if (saveError) {

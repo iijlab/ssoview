@@ -166,6 +166,34 @@ describe("isTabTracingTerminated", () => {
     expect(isTabTracingTerminated(events, parentTabId, atSecond(9))).toBe(true);
   });
 
+  it("is true for a request that the predicted attach captured before the child tab's start", () => {
+    const events = makeEvents(...startParent, ...startChild, {
+      type: "DebuggingStopped",
+      tabId: childTabId,
+      detachedBy: "chrome",
+      detachReason: "target_closed",
+    });
+
+    expect(isTabTracingTerminated(events, childTabId, "2026-01-01T00:00:02.500Z")).toBe(true);
+  });
+
+  it("does not take a child tab's start in the next tracing for a request before it", () => {
+    const events = makeEvents(
+      ...startParent,
+      { type: "TracingStopped" },
+      ...startParent,
+      ...startChild,
+      {
+        type: "DebuggingStopped",
+        tabId: childTabId,
+        detachedBy: "chrome",
+        detachReason: "target_closed",
+      },
+    );
+
+    expect(isTabTracingTerminated(events, childTabId, "2026-01-01T00:00:02.500Z")).toBe(false);
+  });
+
   it("does not look into the next tracing when the stop of the tab was not recorded", () => {
     const events = makeEvents(...startParent, { type: "TracingStopped" }, ...startParent, {
       type: "DebuggingStopped",

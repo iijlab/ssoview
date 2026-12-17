@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-repository.ts";
 import {
   registerDebuggingTerminatedHandler,
+  startChildTabDebugging,
   startDebugging,
   stopDebugging,
 } from "./debugging-controller.ts";
@@ -99,14 +100,15 @@ describe("registerDebuggingTerminatedHandler", () => {
 });
 
 describe("startDebugging", () => {
-  it("saves a DebuggingStarted event after attaching and enabling Fetch", async () => {
+  it("saves a DebuggingStarted event after attaching and enabling Fetch and Page", async () => {
     const result = await startDebugging(1);
 
     expect(result).toBeUndefined();
     expect(attach).toHaveBeenCalledExactlyOnceWith({ tabId: 1 }, "1.3");
-    expect(sendCommand).toHaveBeenCalledExactlyOnceWith({ tabId: 1 }, "Fetch.enable", {
-      patterns: [{ resourceType: "Document" }],
-    });
+    expect(sendCommand.mock.calls).toEqual([
+      [{ tabId: 1 }, "Fetch.enable", { patterns: [{ resourceType: "Document" }] }],
+      [{ tabId: 1 }, "Page.enable"],
+    ]);
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ type: "DebuggingStarted", tabId: 1 }),
     );
@@ -140,6 +142,88 @@ describe("startDebugging", () => {
 
     expect(result).toBe(error);
     expect(detach).toHaveBeenCalledExactlyOnceWith({ tabId: 1 });
+  });
+});
+
+describe("startChildTabDebugging", () => {
+  const alreadyAttached = "Another debugger is already attached to the tab with id: 2.";
+
+  it("attaches and enables Fetch but not Page", async () => {
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toBeUndefined();
+    expect(attach).toHaveBeenCalledExactlyOnceWith({ tabId: 2 }, "1.3");
+    expect(sendCommand.mock.calls).toEqual([
+      [{ tabId: 2 }, "Fetch.enable", { patterns: [{ resourceType: "Document" }] }],
+    ]);
+    expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "DebuggingStarted", tabId: 2 }),
+    );
+  });
+
+  it("takes over the predicted attach without attaching again", async () => {
+    getTargets.mockResolvedValue([{ tabId: 2, attached: true }]);
+
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toBeUndefined();
+    expect(attach).not.toHaveBeenCalled();
+    expect(sendCommand).toHaveBeenCalledExactlyOnceWith({ tabId: 2 }, "Fetch.enable", {
+      patterns: [{ resourceType: "Document" }],
+    });
+    expect(detach).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "DebuggingStarted", tabId: 2 }),
+    );
+  });
+
+  it("takes over the predicted attach that lands between the check and the attach", async () => {
+    attach.mockRejectedValue(new Error(alreadyAttached));
+
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toBeUndefined();
+    expect(detach).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "DebuggingStarted", tabId: 2 }),
+    );
+  });
+
+  it("fails without attaching or detaching when only another debugger is attached", async () => {
+    getTargets.mockResolvedValue([{ tabId: 2, attached: true }]);
+    sendCommand.mockRejectedValue(new Error("Debugger is not attached to the tab with id: 2."));
+
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toEqual(new Error("Another debugger is attached"));
+    expect(attach).not.toHaveBeenCalled();
+    expect(detach).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+  });
+
+  it("returns the attach error when the tab has closed", async () => {
+    attach.mockRejectedValue(new Error("No tab with given id 2."));
+    sendCommand.mockRejectedValue(new Error("No tab with given id 2."));
+
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        cause: expect.objectContaining({ message: "No tab with given id 2." }),
+      }),
+    );
+    expect(detach).not.toHaveBeenCalled();
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
+  });
+
+  it("detaches when Fetch cannot be enabled after attaching", async () => {
+    sendCommand.mockRejectedValue(new Error("error"));
+
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toBeInstanceOf(Error);
+    expect(detach).toHaveBeenCalledExactlyOnceWith({ tabId: 2 });
+    expect(saveTracingLifecycleEvent).not.toHaveBeenCalled();
   });
 });
 

@@ -17,7 +17,7 @@ const untracedChildTabId = 4;
 
 // The warning when the child tab has closed by the time the service worker attaches to it.
 const childTabClosedWarning = [
-  "Failed to start tracing the child tab:",
+  "Failed to handle the created tab:",
   {
     tabId: childTabId,
     error: expect.objectContaining({
@@ -232,6 +232,198 @@ describe("a tab opened from the traced tab", () => {
 
     expect(await sw.attachedTabIds()).toEqual([parentTabId, childTabId]);
     expect(await sw.lifecycleEventsOf(["TabTracingStarted"])).toHaveLength(2);
+  });
+});
+
+describe("a child tab that the predicted attach attached to", () => {
+  it("is taken over without attaching again, so that its first request is captured", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingOn(sw);
+
+    sw.fake.createTab(childTabId, parentTabId);
+    await sw.fake.attachAsPredicted(childTabId);
+    sw.fake.emitRequestPaused(childTabId, requestPausedEvent("child-first-request"));
+    sw.fake.openTab(childTabId, parentTabId);
+    await sw.drain();
+
+    expect(await sw.attachedTabIds()).toEqual([parentTabId, childTabId]);
+    expect(await sw.recordedTabTracings()).toEqual([
+      { tabId: parentTabId, openerTabId: undefined },
+      { tabId: childTabId, openerTabId: parentTabId },
+    ]);
+    expect((await sw.lifecycleEvents()).map((event) => event.type)).toEqual([
+      "TracingStarted",
+      "TabTracingStarted",
+      "DebuggingStarted",
+      "TabTracingStarted",
+      "DebuggingStarted",
+    ]);
+    await vi.waitFor(
+      async () => {
+        expect(await sw.tracingRequestFromTab(childTabId, "child-first-request")).toMatchObject({
+          type: "Request",
+          tabId: childTabId,
+        });
+      },
+      { interval: 1 },
+    );
+    expect(sw.takeWarnings()).toEqual([]);
+  });
+
+  it("is taken over even when another debugger is also attached to it", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingOn(sw);
+
+    sw.fake.attachOtherDebugger(childTabId);
+    await sw.fake.attachAsPredicted(childTabId);
+    sw.fake.openTab(childTabId, parentTabId);
+    await sw.drain();
+
+    expect(await sw.recordedTabTracings()).toEqual([
+      { tabId: parentTabId, openerTabId: undefined },
+      { tabId: childTabId, openerTabId: parentTabId },
+    ]);
+    expect(sw.takeWarnings()).toEqual([]);
+  });
+
+  it("is not traced when another debugger is attached to it", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingOn(sw);
+
+    sw.fake.attachOtherDebugger(childTabId);
+    sw.fake.openTab(childTabId, parentTabId);
+    await sw.drain();
+
+    expect(await sw.recordedTabTracings()).toEqual([
+      { tabId: parentTabId, openerTabId: undefined },
+    ]);
+    expect(await sw.lifecycleEventsOf(["DebuggingStarted"])).toHaveLength(1);
+    expect(sw.takeWarnings()).toEqual([
+      [
+        "Failed to handle the created tab:",
+        {
+          tabId: childTabId,
+          error: expect.objectContaining({ message: "Another debugger is attached" }),
+        },
+      ],
+    ]);
+    expect(await sw.ongoingTracingSessionId()).toBeDefined();
+  });
+});
+
+describe("a tab that the predicted attach attached to although it is not a child tab", () => {
+  it.each([
+    ["has no opener", undefined],
+    ["an untraced tab opened", untracedOpenerTabId],
+    ["a child tab opened", childTabId],
+  ])("is detached when it %s", async (_, openerTabId) => {
+    const sw = await setUpServiceWorker();
+    await startTracingWithChild(sw);
+
+    await sw.fake.attachAsPredicted(untracedChildTabId);
+    sw.fake.openTab(untracedChildTabId, openerTabId);
+    await sw.drain();
+
+    expect(await sw.attachedTabIds()).toEqual([parentTabId, childTabId]);
+    expect(await sw.recordedTabTracings()).toHaveLength(2);
+    expect(await sw.lifecycleEventsOf(["DebuggingStarted", "DebuggingStopped"])).toHaveLength(2);
+  });
+
+  it("has no request saved and is detached when its request pauses before tabs.onCreated", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingWithChild(sw);
+
+    await sw.fake.attachAsPredicted(untracedChildTabId);
+    sw.fake.emitRequestPaused(untracedChildTabId, requestPausedEvent("unrelated-request"));
+
+    await vi.waitFor(async () =>
+      expect(await sw.attachedTabIds()).toEqual([parentTabId, childTabId]),
+    );
+    expect(await sw.tracingRequestFromTab(untracedChildTabId, "unrelated-request")).toBeUndefined();
+  });
+
+  it("has no request saved and is detached when the predicted attach came late", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingWithChild(sw);
+    await attachLate(sw);
+
+    sw.fake.emitRequestPaused(untracedChildTabId, requestPausedEvent("unrelated-request"));
+
+    await vi.waitFor(async () =>
+      expect(await sw.attachedTabIds()).toEqual([parentTabId, childTabId]),
+    );
+    expect(await sw.tracingRequestFromTab(untracedChildTabId, "unrelated-request")).toBeUndefined();
+    expect(await sw.lifecycleEventsOf(["DebuggingStopped"])).toEqual([]);
+  });
+
+  it("has no request saved when it closes before the service worker can tell whether to capture it", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingWithChild(sw);
+    await attachLate(sw);
+
+    sw.fake.emitRequestPaused(untracedChildTabId, requestPausedEvent("unrelated-request"));
+    sw.fake.closeTab(untracedChildTabId);
+    await sw.drain();
+
+    expect(await sw.tracingRequestFromTab(untracedChildTabId, "unrelated-request")).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(vi.mocked(console.warn).mock.calls.map(([message]) => message)).toEqual([
+        "Failed to decide whether to capture the tab:",
+        "Failed to release the tab:",
+      ]),
+    );
+    sw.takeWarnings();
+    expect(vi.mocked(console.error).mock.calls.map(([message]) => message)).toEqual([
+      "Failed to send Fetch.continueRequest command:",
+    ]);
+    vi.mocked(console.error).mockClear();
+  });
+
+  async function attachLate(sw: ServiceWorker) {
+    sw.fake.openTab(untracedChildTabId);
+    await sw.drain();
+    await sw.fake.attachAsPredicted(untracedChildTabId);
+    expect(await sw.attachedTabIds()).toEqual([parentTabId, childTabId, untracedChildTabId]);
+  }
+
+  it("is detached when the user stops tracing, if the predicted attach came late", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingWithChild(sw);
+    await attachLate(sw);
+
+    expect(await sw.stopMonitoring(parentTabId)).toBeUndefined();
+
+    expect(await sw.attachedTabIds()).toEqual([]);
+  });
+
+  it("is detached when the traced tab closes, if the predicted attach came late", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingWithChild(sw);
+    await attachLate(sw);
+
+    sw.fake.closeTab(parentTabId);
+    await sw.drain();
+
+    expect(await sw.attachedTabIds()).toEqual([]);
+  });
+
+  it("is detached when the next tracing starts", async () => {
+    const sw = await setUpServiceWorker();
+    await sw.fake.attachAsPredicted(untracedChildTabId);
+
+    await startTracingOn(sw);
+
+    expect(await sw.lifecycleEventsOf(["DebuggingStopped"])).toEqual([]);
+  });
+
+  it("is left alone when another debugger is attached to it", async () => {
+    const sw = await setUpServiceWorker();
+    await startTracingWithChild(sw);
+    sw.fake.attachOtherDebugger(untracedChildTabId);
+
+    expect(await sw.stopMonitoring(parentTabId)).toBeUndefined();
+
+    expect(await sw.attachedTabIds()).toEqual([untracedChildTabId]);
   });
 });
 

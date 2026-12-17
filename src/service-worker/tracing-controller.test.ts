@@ -18,7 +18,8 @@ import {
 } from "@/service-worker/tab-tracing-controller.ts";
 import {
   registerTracingTerminatedHandler,
-  startChildTabTracing,
+  releaseIfStillNotToCapture,
+  traceOrReleaseCreatedTab,
   startTracing,
   stopTracing,
 } from "./tracing-controller.ts";
@@ -57,7 +58,13 @@ beforeEach(() => {
   vi.mocked(getRecordedTabTracings).mockResolvedValue([]);
   vi.mocked(startTabTracing).mockResolvedValue(undefined);
   vi.mocked(stopTabTracing).mockResolvedValue(undefined);
+  getTargets.mockReset().mockResolvedValue([]);
+  detach.mockReset().mockResolvedValue(undefined);
+  vi.stubGlobal("chrome", { debugger: { getTargets, detach } });
 });
+
+const getTargets = vi.fn();
+const detach = vi.fn();
 
 function registerAndGetHandler(
   onTracingTerminated: TracingTerminatedHandler,
@@ -90,6 +97,17 @@ describe("startTracing", () => {
     expect(vi.mocked(saveTracingLifecycleEvent).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(startTabTracing).mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it("starts even when the stray predicted attaches cannot be looked up", async () => {
+    getTargets.mockRejectedValue(new Error("error"));
+
+    expect(await startTracing(1)).toBeUndefined();
+    expect(startTabTracing).toHaveBeenCalledExactlyOnceWith(1);
+    expect(detach).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith("Failed to get debugger targets:", {
+      error: new Error("error"),
+    });
   });
 
   it("closes tracing and returns the error when tab tracing cannot be started", async () => {
@@ -326,12 +344,12 @@ describe("registerTracingTerminatedHandler", () => {
   });
 });
 
-describe("startChildTabTracing", () => {
+describe("traceOrReleaseCreatedTab", () => {
   it("starts tab tracing for a tab that the parent tab opened", async () => {
     vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
     vi.mocked(getTracedTabIds).mockResolvedValue([1]);
 
-    const result = await startChildTabTracing(2, 1);
+    const result = await traceOrReleaseCreatedTab(2, 1);
 
     expect(result).toBeUndefined();
     expect(startTabTracing).toHaveBeenCalledExactlyOnceWith(2, 1);
@@ -340,7 +358,7 @@ describe("startChildTabTracing", () => {
   it("ignores a tab that a child tab opened", async () => {
     vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
 
-    const result = await startChildTabTracing(3, 2);
+    const result = await traceOrReleaseCreatedTab(3, 2);
 
     expect(result).toBeUndefined();
     expect(startTabTracing).not.toHaveBeenCalled();
@@ -349,7 +367,7 @@ describe("startChildTabTracing", () => {
   it("ignores a tab that an untraced tab opened", async () => {
     vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
 
-    const result = await startChildTabTracing(3, 9);
+    const result = await traceOrReleaseCreatedTab(3, 9);
 
     expect(result).toBeUndefined();
     expect(startTabTracing).not.toHaveBeenCalled();
@@ -358,14 +376,14 @@ describe("startChildTabTracing", () => {
   it("ignores a tab that is already recorded", async () => {
     vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
 
-    const result = await startChildTabTracing(2, 1);
+    const result = await traceOrReleaseCreatedTab(2, 1);
 
     expect(result).toBeUndefined();
     expect(startTabTracing).not.toHaveBeenCalled();
   });
 
   it("ignores every tab when no tab is traced", async () => {
-    const result = await startChildTabTracing(2, 1);
+    const result = await traceOrReleaseCreatedTab(2, 1);
 
     expect(result).toBeUndefined();
     expect(startTabTracing).not.toHaveBeenCalled();
@@ -377,15 +395,16 @@ describe("startChildTabTracing", () => {
     vi.mocked(getTracedTabIds).mockResolvedValue([1]);
     vi.mocked(startTabTracing).mockResolvedValue(error);
 
-    expect(await startChildTabTracing(2, 1)).toBe(error);
+    expect(await traceOrReleaseCreatedTab(2, 1)).toBe(error);
   });
 
-  it("returns the error when the traced tabs cannot be read", async () => {
+  it("returns the error and releases a predicted attach when the traced tabs cannot be read", async () => {
     const error = new Error("error");
     vi.mocked(getRecordedTabTracings).mockResolvedValue(error);
 
-    expect(await startChildTabTracing(2, 1)).toBe(error);
+    expect(await traceOrReleaseCreatedTab(2, 1)).toBe(error);
     expect(startTabTracing).not.toHaveBeenCalled();
+    expect(detach).toHaveBeenCalledExactlyOnceWith({ tabId: 2 });
   });
 
   it("ignores a tab that the parent tab opened after its debugger went away unrecorded", async () => {
@@ -393,18 +412,29 @@ describe("startChildTabTracing", () => {
     vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
     vi.mocked(getTracedTabIds).mockResolvedValue([]);
 
-    const result = await startChildTabTracing(2, 1);
+    const result = await traceOrReleaseCreatedTab(2, 1);
 
     expect(result).toBeUndefined();
     expect(startTabTracing).not.toHaveBeenCalled();
+    expect(detach).toHaveBeenCalledExactlyOnceWith({ tabId: 2 });
   });
 
-  it("returns the error when the debugging state cannot be read", async () => {
+  it("returns the error and releases a predicted attach when the debugging state cannot be read", async () => {
     const error = new Error("error");
     vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab]);
     vi.mocked(getTracedTabIds).mockResolvedValue(error);
 
-    expect(await startChildTabTracing(2, 1)).toBe(error);
+    expect(await traceOrReleaseCreatedTab(2, 1)).toBe(error);
     expect(startTabTracing).not.toHaveBeenCalled();
+    expect(detach).toHaveBeenCalledExactlyOnceWith({ tabId: 2 });
+  });
+});
+
+describe("releaseIfStillNotToCapture", () => {
+  it("keeps a tab that has become traced", async () => {
+    vi.mocked(getRecordedTabTracings).mockResolvedValue([parentTab, childTab]);
+
+    expect(await releaseIfStillNotToCapture(2)).toBeUndefined();
+    expect(detach).not.toHaveBeenCalled();
   });
 });

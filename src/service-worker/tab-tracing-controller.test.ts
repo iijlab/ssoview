@@ -8,6 +8,7 @@ import { saveTracingLifecycleEvent } from "@/core/tracing/tracing-event-reposito
 import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import {
   registerDebuggingTerminatedHandler,
+  startChildTabDebugging,
   startDebugging,
   stopDebugging,
 } from "@/service-worker/debugging-controller.ts";
@@ -27,6 +28,7 @@ vi.mock("@/core/tracing/tracing-state-query.ts", () => ({
 
 vi.mock("@/service-worker/debugging-controller.ts", () => ({
   registerDebuggingTerminatedHandler: vi.fn(),
+  startChildTabDebugging: vi.fn(),
   startDebugging: vi.fn(),
   stopDebugging: vi.fn(),
 }));
@@ -43,6 +45,7 @@ beforeEach(() => {
   vi.mocked(saveTracingLifecycleEvent).mockResolvedValue(undefined);
   vi.mocked(getRecordedTabTracings).mockResolvedValue([{ tabId: 1, openerTabId: undefined }]);
   vi.mocked(startDebugging).mockResolvedValue(undefined);
+  vi.mocked(startChildTabDebugging).mockResolvedValue(undefined);
   vi.mocked(stopDebugging).mockResolvedValue(undefined);
 });
 
@@ -73,6 +76,14 @@ describe("startTabTracing", () => {
     expect(vi.mocked(saveTracingLifecycleEvent).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(startDebugging).mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it("starts debugging a child tab with its opener", async () => {
+    const result = await startTabTracing(2, 1);
+
+    expect(result).toBeUndefined();
+    expect(startChildTabDebugging).toHaveBeenCalledExactlyOnceWith(2);
+    expect(startDebugging).not.toHaveBeenCalled();
   });
 
   it("closes tab tracing and returns the error when debugging cannot be started", async () => {
