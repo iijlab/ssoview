@@ -11,7 +11,7 @@ import { RecordPanel } from "@/side-panel/record-panel/RecordPanel.tsx";
 import { SessionPanel } from "@/side-panel/session-panel/SessionPanel.tsx";
 import { SidePanelState } from "@/side-panel/side-panel-state.ts";
 import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
-import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
+import { SidePanelThemeProvider } from "@/side-panel/theme/SidePanelThemeProvider.tsx";
 import { useErrorNotification } from "@/side-panel/error/error-notification.ts";
 import { catchError } from "@/side-panel/error/catch-error.ts";
 // local

@@ -6,7 +6,7 @@
 // react
 import { Box } from "@mui/material";
 // side-panel
-import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
+import { SidePanelThemeProvider } from "@/side-panel/theme/SidePanelThemeProvider.tsx";
 
 // The page in the theme of the side panel, like SidePanel
 const ErrorPage = ({ msg, testId }: { msg: string; testId?: string }) => {

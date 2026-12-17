@@ -11,7 +11,7 @@ import { SessionCardList } from "@/side-panel/session-card/SessionCardList.tsx";
 import { RecordButton } from "@/side-panel/record-panel/RecordButton.tsx";
 import { StopButton } from "@/side-panel/record-panel/StopButton.tsx";
 import { SidePanelState } from "@/side-panel/side-panel-state.ts";
-import { scrollbarSx } from "@/side-panel/theme.ts";
+import { scrollbarSx } from "@/side-panel/theme/theme.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 

@@ -14,7 +14,7 @@ import { testSessionSummaries } from "@/tests/browser/lib/test-session-summaries
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import { SidePanelState } from "@/side-panel/side-panel-state.ts";
-import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
+import { SidePanelThemeProvider } from "@/side-panel/theme/SidePanelThemeProvider.tsx";
 
 vi.mock("@/common/services/session-manager.ts", () => ({
   getSessionSummaries: vi.fn(async (): Promise<SessionSummary[] | Error> => {

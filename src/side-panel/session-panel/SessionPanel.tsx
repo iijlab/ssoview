@@ -10,7 +10,7 @@ import { Box } from "@mui/material";
 import { SessionCardList } from "@/side-panel/session-card/SessionCardList.tsx";
 import { LoadButton } from "@/side-panel/session-panel/LoadButton.tsx";
 import { SidePanelState } from "@/side-panel/side-panel-state.ts";
-import { scrollbarSx } from "@/side-panel/theme.ts";
+import { scrollbarSx } from "@/side-panel/theme/theme.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 
