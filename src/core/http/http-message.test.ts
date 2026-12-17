@@ -113,6 +113,21 @@ describe("isHttpMessage", () => {
     expect(isHttpMessage(msg)).toBe(true);
   });
 
+  it.each(["Fetch", "WebRequest"])("returns true when capturedBy is %s", (capturedBy) => {
+    expect(isHttpMessage({ ...validHttpRequest, capturedBy })).toBe(true);
+    expect(isHttpMessage({ ...validHttpResponse, capturedBy })).toBe(true);
+  });
+
+  it("returns true when capturedBy is missing", () => {
+    expect(isHttpMessage(validHttpRequest)).toBe(true);
+    expect(isHttpMessage(validHttpResponse)).toBe(true);
+  });
+
+  it("returns false when capturedBy is not a known mechanism", () => {
+    expect(isHttpMessage({ ...validHttpRequest, capturedBy: "Network" })).toBe(false);
+    expect(isHttpMessage({ ...validHttpResponse, capturedBy: 1 })).toBe(false);
+  });
+
   it("returns false when tabId is not a number", () => {
     const msg = { ...validHttpRequest, tabId: "1" };
     expect(isHttpMessage(msg)).toBe(false);
@@ -201,6 +216,12 @@ describe("newHttpRequest", () => {
       fetchRequestId: "req-1",
       url: "https://sp.example.com/SAML2/ACS",
       method: "POST",
+    });
+  });
+
+  it("records that Fetch captured it", () => {
+    expect(newHttpRequest("tracing-session-1", 1, makeRequestPausedEvent())).toMatchObject({
+      capturedBy: "Fetch",
     });
   });
 
@@ -311,6 +332,19 @@ describe("newHttpResponse", () => {
       headers: [{ name: "Content-Type", value: "text/html" }],
       body: "<html></html>",
     });
+  });
+
+  it("records that Fetch captured it", () => {
+    const httpResponse = newHttpResponse(
+      "tracing-session-1",
+      1,
+      makeRequestPausedEvent({}, { responseStatusCode: 200 }),
+      200,
+      undefined,
+      makeRequest(),
+    );
+
+    expect(httpResponse).toMatchObject({ capturedBy: "Fetch" });
   });
 
   it("belongs to the given tracing session and tab", () => {
