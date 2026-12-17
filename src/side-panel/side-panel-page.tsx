@@ -9,7 +9,7 @@ import type { ReactElement } from "react";
 import { SidePanel } from "@/side-panel/SidePanel.tsx";
 import { ErrorPage } from "@/side-panel/ErrorPage.tsx";
 import { catchError } from "@/side-panel/catch-error.ts";
-import { errorMessage } from "@/side-panel/error-notification.ts";
+import { errorMessage } from "@/side-panel/error-message.ts";
 // local
 import { getActiveTabId } from "@/common/utils/chrome-tabs.ts";
 
