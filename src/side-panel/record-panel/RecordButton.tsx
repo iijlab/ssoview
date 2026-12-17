@@ -8,7 +8,7 @@ import React from "react";
 import { Fab, type FabOwnProps } from "@mui/material";
 import { Start } from "@mui/icons-material";
 // side-panel
-import { SidePanelState } from "@/side-panel/config.ts";
+import { SidePanelState } from "@/side-panel/side-panel-state.ts";
 import { useErrorNotification } from "@/side-panel/error-notification.ts";
 import { catchError } from "@/side-panel/catch-error.ts";
 // local

@@ -3,7 +3,7 @@
  * @license BSD-3-Clause
  */
 
-import { loadSidePanelPage } from "@/side-panel/side-panel-page.tsx";
+import { loadSidePanelPage } from "@/side-panel/load-side-panel-page.tsx";
 
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";

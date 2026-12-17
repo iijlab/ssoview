@@ -9,7 +9,7 @@ import { AppBar, Box, Tab, Tabs, Toolbar } from "@mui/material";
 // side-panel
 import { RecordPanel } from "@/side-panel/record-panel/RecordPanel.tsx";
 import { SessionPanel } from "@/side-panel/session-panel/SessionPanel.tsx";
-import { SidePanelState } from "@/side-panel/config.ts";
+import { SidePanelState } from "@/side-panel/side-panel-state.ts";
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
 import { useErrorNotification } from "@/side-panel/error-notification.ts";

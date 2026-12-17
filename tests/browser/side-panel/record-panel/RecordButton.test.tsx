@@ -10,12 +10,12 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
-import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
 
-import { SidePanelState } from "@/side-panel/config.ts";
+import { SidePanelState } from "@/side-panel/side-panel-state.ts";
 import { startMonitoring } from "@/common/rpc.ts";
 
 vi.mock("@/common/rpc.ts", () => ({

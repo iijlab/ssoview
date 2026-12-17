@@ -8,7 +8,7 @@ import React, { useEffect, useRef } from "react";
 import { Box, CircularProgress, Fab, type FabOwnProps } from "@mui/material";
 import { FileUpload } from "@mui/icons-material";
 // side-panel
-import { SidePanelState } from "@/side-panel/config.ts";
+import { SidePanelState } from "@/side-panel/side-panel-state.ts";
 import {
   type ErrorNotificationItem,
   useErrorNotification,

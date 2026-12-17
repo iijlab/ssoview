@@ -11,9 +11,9 @@ import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
-import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
-import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
+import { testSessionSummaries } from "@/tests/browser/lib/test-session-summaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 
 import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
 import { deleteSession, getSessionSummaries } from "@/common/services/session-manager.ts";

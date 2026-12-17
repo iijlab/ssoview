@@ -7,7 +7,7 @@
 import React from "react";
 import type { SxProps, Theme } from "@mui/material";
 // side-panel
-import { formatRFC3339 } from "@/side-panel/utils.ts";
+import { formatRFC3339 } from "@/side-panel/session-card/format-rfc3339.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 
