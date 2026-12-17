@@ -1,6 +1,6 @@
 {
   "name": "SSOView",
-  "description": "",
+  "description": "Detects and analyzes single sign-on (SSO) flows.",
   "version": "0.1.0",
   "manifest_version": 3,
   "icons": {
