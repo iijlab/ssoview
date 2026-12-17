@@ -17,6 +17,7 @@ import {
   startTabTracing,
   stopTabTracing,
 } from "@/service-worker/tab-tracing-controller.ts";
+import { getOpenerTabId } from "@/shared/chrome-tabs.ts";
 
 export function registerTracingTerminatedHandler(
   onTracingTerminated: (tabId: number) => Promise<void>,
@@ -34,9 +35,9 @@ export function registerTracingTerminatedHandler(
       await stopChildTabTracings(recordedTabTracings);
     }
 
-    const saveError = await saveTracingLifecycleEvent(newTracingStoppedEvent());
-    if (saveError) {
-      console.warn("Failed to save the tracing stopped event:", { error: saveError });
+    const endError = await endTracing();
+    if (endError) {
+      console.warn("Failed to save the tracing stopped event:", { error: endError });
     }
 
     await onTracingTerminated(tabId);
@@ -56,6 +57,7 @@ export async function startTracing(tabId: number): Promise<void | Error> {
     console.info("Tracing already in progress");
     return;
   }
+  await releaseStrayPredictedAttaches();
 
   const saveError = await saveTracingLifecycleEvent(newTracingStartedEvent());
   if (saveError) {
@@ -64,9 +66,9 @@ export async function startTracing(tabId: number): Promise<void | Error> {
 
   const startError = await startTabTracing(tabId);
   if (startError) {
-    const saveError = await saveTracingLifecycleEvent(newTracingStoppedEvent());
-    if (saveError) {
-      console.warn("Failed to save the tracing stopped event:", { error: saveError });
+    const endError = await endTracing();
+    if (endError) {
+      console.warn("Failed to save the tracing stopped event:", { error: endError });
     }
     return startError;
   }
@@ -86,30 +88,76 @@ async function closeStaleTracing(): Promise<void | Error> {
 
     if (tracedTabIds.length === 0) {
       // No tab is being traced, so the tracing is stale. Write the stop event that went missing.
-      return await saveTracingLifecycleEvent(newTracingStoppedEvent());
+      return await endTracing();
     }
   }
 }
 
-/**
- * Starts tracing a tab that the parent tab opened. A tab that another child opened, or that
- * an untraced tab opened, is left alone.
- */
-export async function startChildTabTracing(
+type CreatedTab =
+  { type: "traced" } | { type: "childTab"; parentTabId: number } | { type: "other" };
+
+export async function traceOrReleaseCreatedTab(
   tabId: number,
-  openerTabId: number,
+  openerTabId: number | undefined,
 ): Promise<void | Error> {
+  const recordedTabTracings = await getRecordedTabTracings();
+  const createdTab =
+    recordedTabTracings instanceof Error
+      ? recordedTabTracings
+      : await getCreatedTab(recordedTabTracings, tabId, openerTabId);
+  if (!(createdTab instanceof Error)) {
+    if (createdTab.type === "traced") {
+      return;
+    } else if (createdTab.type === "childTab") {
+      return await startTabTracing(tabId, createdTab.parentTabId);
+    }
+  }
+
+  await releasePredictedAttach(tabId);
+  return createdTab instanceof Error ? createdTab : undefined;
+}
+
+export async function isTabToCapture(tabId: number): Promise<boolean | Error> {
   const recordedTabTracings = await getRecordedTabTracings();
   if (recordedTabTracings instanceof Error) {
     return recordedTabTracings;
+  } else if (recordedTabTracings.some((t) => t.tabId === tabId)) {
+    return true;
   }
 
+  const openerTabId = await getOpenerTabId(tabId);
+  if (openerTabId instanceof Error) {
+    return openerTabId;
+  }
+  const createdTab = await getCreatedTab(recordedTabTracings, tabId, openerTabId);
+  if (createdTab instanceof Error) {
+    return createdTab;
+  }
+  return createdTab.type !== "other";
+}
+
+export async function releaseIfStillNotToCapture(tabId: number): Promise<void | Error> {
+  const tabToCapture = await isTabToCapture(tabId);
+  if (tabToCapture instanceof Error) {
+    return tabToCapture;
+  } else if (!tabToCapture) {
+    await releasePredictedAttach(tabId);
+  }
+}
+
+async function getCreatedTab(
+  recordedTabTracings: RecordedTabTracing[],
+  tabId: number,
+  openerTabId: number | undefined,
+): Promise<CreatedTab | Error> {
+  if (recordedTabTracings.some((t) => t.tabId === tabId)) {
+    return { type: "traced" };
+  }
   const openerIsParentTab = recordedTabTracings.some(
     (t) => t.tabId === openerTabId && t.openerTabId === undefined,
   );
-  const alreadyRecorded = recordedTabTracings.some((t) => t.tabId === tabId);
-  if (!openerIsParentTab || alreadyRecorded) {
-    return;
+  if (openerTabId === undefined || !openerIsParentTab) {
+    return { type: "other" };
   }
 
   // The record alone is not enough. When Chrome detached the parent tab's debugger and its stop was
@@ -117,11 +165,10 @@ export async function startChildTabTracing(
   const tracedTabIds = await getTracedTabIds();
   if (tracedTabIds instanceof Error) {
     return tracedTabIds;
-  } else if (!tracedTabIds.includes(openerTabId)) {
-    return;
   }
-
-  return await startTabTracing(tabId, openerTabId);
+  return tracedTabIds.includes(openerTabId)
+    ? { type: "childTab", parentTabId: openerTabId }
+    : { type: "other" };
 }
 
 // Stops every given tab tracing other than the parent tab's. A failure is logged and the rest
@@ -157,8 +204,37 @@ export async function stopTracing(tabId: number): Promise<void | Error> {
     return stopError;
   }
 
+  const endError = await endTracing();
+  if (endError) {
+    return new Error("Failed to save the tracing stopped event", { cause: endError });
+  }
+}
+
+async function endTracing(): Promise<void | Error> {
   const saveError = await saveTracingLifecycleEvent(newTracingStoppedEvent());
-  if (saveError) {
-    return new Error("Failed to save the tracing stopped event", { cause: saveError });
+  await releaseStrayPredictedAttaches();
+  return saveError;
+}
+
+async function releasePredictedAttach(tabId: number): Promise<void> {
+  try {
+    await chrome.debugger.detach({ tabId });
+  } catch {
+    // chrome.debugger.detach() fails when this extension is not attached, the usual case.
+  }
+}
+
+async function releaseStrayPredictedAttaches(): Promise<void> {
+  let targets: chrome.debugger.TargetInfo[];
+  try {
+    targets = await chrome.debugger.getTargets();
+  } catch (err) {
+    console.warn("Failed to get debugger targets:", { error: err });
+    return;
+  }
+  for (const { attached, tabId } of targets) {
+    if (attached && tabId !== undefined) {
+      await releasePredictedAttach(tabId);
+    }
   }
 }

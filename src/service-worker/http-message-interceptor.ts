@@ -14,6 +14,11 @@ import { findHttpRequestByFetchRequestId } from "@/core/http/http-message-reposi
 import { getOngoingTracingSessionId } from "@/core/tracing/tracing-state-query.ts";
 import { isObject } from "@/shared/type-guard.ts";
 
+export type CaptureTarget = {
+  isTabToCapture: (tabId: number) => Promise<boolean>;
+  onTabNotToCapture: (tabId: number) => Promise<void>;
+};
+
 export function registerHttpInterceptionHandlers(
   onHttpRequestIntercepted: (tabId: number, httpRequest: HttpRequest) => Promise<void>,
   onHttpResponseIntercepted: (
@@ -21,11 +26,13 @@ export function registerHttpInterceptionHandlers(
     httpResponse: HttpResponse,
     pairedHttpRequest: HttpRequest,
   ) => Promise<void>,
+  captureTarget: CaptureTarget,
 ): void {
   chrome.debugger.onEvent.addListener(
     onFetchRequestPausedEvent
       .bind(null, onHttpRequestIntercepted)
-      .bind(null, onHttpResponseIntercepted),
+      .bind(null, onHttpResponseIntercepted)
+      .bind(null, captureTarget),
   );
 }
 
@@ -36,12 +43,12 @@ function onFetchRequestPausedEvent(
     httpResponse: HttpResponse,
     pairedHttpRequest: HttpRequest,
   ) => Promise<void>,
+  captureTarget: CaptureTarget,
   source: chrome.debugger.Debuggee,
   method: string,
   params?: object,
 ): void {
   if (method !== "Fetch.requestPaused") {
-    console.warn("Unexpected debugger event:", { source, method, params });
     return;
   }
 
@@ -62,8 +69,11 @@ function onFetchRequestPausedEvent(
     } else if (!ongoingTracingSessionId) {
       console.warn("No ongoing tracing session, skipping the HTTP message:", { tabId });
     }
+    const tabToCapture = await captureTarget.isTabToCapture(tabId);
     const tracingSessionId =
-      ongoingTracingSessionId instanceof Error ? undefined : ongoingTracingSessionId;
+      ongoingTracingSessionId instanceof Error || !tabToCapture
+        ? undefined
+        : ongoingTracingSessionId;
 
     // Determine request or response stage based on the presence of status code
     if (!requestPausedEvent.responseStatusCode) {
@@ -81,6 +91,9 @@ function onFetchRequestPausedEvent(
         });
       } catch (err) {
         console.error("Failed to send Fetch.continueRequest command:", err);
+      }
+      if (!tabToCapture) {
+        await captureTarget.onTabNotToCapture(tabId);
       }
     } else {
       if (isHttpUrl && tracingSessionId) {

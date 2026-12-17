@@ -20,8 +20,10 @@ import {
 import { registerMaxTabIdRecorder } from "@/service-worker/max-tab-id-recorder.ts";
 import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import {
+  isTabToCapture,
   registerTracingTerminatedHandler,
-  startChildTabTracing,
+  releaseIfStillNotToCapture,
+  traceOrReleaseCreatedTab,
   startTracing,
   stopTracing,
 } from "@/service-worker/tracing-controller.ts";
@@ -34,7 +36,26 @@ function init() {
     runTracingControl(() => handleStopTracingCommand(tabId)),
   );
 
-  registerHttpInterceptionHandlers(handleHttpRequestIntercepted, handleHttpResponseIntercepted);
+  registerHttpInterceptionHandlers(handleHttpRequestIntercepted, handleHttpResponseIntercepted, {
+    isTabToCapture: async (tabId) => {
+      const tabToCapture = await isTabToCapture(tabId);
+      if (tabToCapture instanceof Error) {
+        console.warn("Failed to decide whether to capture the tab:", {
+          tabId,
+          error: tabToCapture,
+        });
+        return false;
+      }
+      return tabToCapture;
+    },
+    onTabNotToCapture: (tabId) =>
+      runTracingControl(async () => {
+        const releaseError = await releaseIfStillNotToCapture(tabId);
+        if (releaseError) {
+          console.warn("Failed to release the tab:", { tabId, error: releaseError });
+        }
+      }),
+  });
 
   registerMaxTabIdRecorder();
 
@@ -66,13 +87,13 @@ function init() {
 
   chrome.tabs.onCreated.addListener((tab) => {
     const { id: tabId, openerTabId } = tab;
-    if (tabId === undefined || openerTabId === undefined) {
+    if (tabId === undefined) {
       return;
     }
     runTracingControl(async () => {
-      const startError = await startChildTabTracing(tabId, openerTabId);
-      if (startError) {
-        console.warn("Failed to start tracing the child tab:", { tabId, error: startError });
+      const traceError = await traceOrReleaseCreatedTab(tabId, openerTabId);
+      if (traceError) {
+        console.warn("Failed to handle the created tab:", { tabId, error: traceError });
       }
     }).catch((err) => {
       console.error("Unexpected error in tabs.onCreated event:", { error: err });
