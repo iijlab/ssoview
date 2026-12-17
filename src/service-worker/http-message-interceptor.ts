@@ -7,6 +7,7 @@ import type Protocol from "devtools-protocol";
 import {
   type HttpRequest,
   type HttpResponse,
+  isGetResponseBodyResponse,
   isRedirectStatusCode,
   newHttpRequest,
   newHttpResponse,
@@ -192,10 +193,6 @@ function isRequestPausedEvent(u: unknown): u is Protocol.Fetch.RequestPausedEven
     isRequest(u.request) &&
     (!("responseStatusCode" in u) || isInteger(u.responseStatusCode))
   );
-}
-
-function isGetResponseBodyResponse(u: unknown): u is Protocol.Network.GetResponseBodyResponse {
-  return isObject(u) && typeof u.body === "string" && typeof u.base64Encoded === "boolean";
 }
 
 function isRequestId(u: unknown): u is Protocol.Fetch.RequestId {

@@ -156,13 +156,6 @@ export function newHttpResponse(
   getResponseBodyResponse: Protocol.Network.GetResponseBodyResponse | undefined,
   httpRequest: HttpRequest,
 ): HttpResponse {
-  const body =
-    getResponseBodyResponse === undefined
-      ? undefined
-      : getResponseBodyResponse.base64Encoded
-        ? Base64.decode(getResponseBodyResponse.body)
-        : getResponseBodyResponse.body;
-
   return {
     id: uuidv7(),
     observedAt: new Date().toISOString(),
@@ -175,9 +168,22 @@ export function newHttpResponse(
     url: requestPausedEvent.request.url,
     method: requestPausedEvent.request.method,
     headers: requestPausedEvent.responseHeaders ?? [],
-    body,
+    body: getResponseBodyResponse && decodeResponseBody(getResponseBodyResponse),
     statusCode,
   };
+}
+
+export function decodeResponseBody({
+  body,
+  base64Encoded,
+}: Protocol.Network.GetResponseBodyResponse): string {
+  return base64Encoded ? Base64.decode(body) : body;
+}
+
+export function isGetResponseBodyResponse(
+  u: unknown,
+): u is Protocol.Network.GetResponseBodyResponse {
+  return isObject(u) && typeof u.body === "string" && typeof u.base64Encoded === "boolean";
 }
 
 function extractRequestBody(request: Protocol.Network.Request): string {
