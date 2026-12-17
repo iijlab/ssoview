@@ -17,6 +17,10 @@ import {
   startTabTracing,
   stopTabTracing,
 } from "@/service-worker/tab-tracing-controller.ts";
+import {
+  startWebRequestRecording,
+  stopWebRequestRecording,
+} from "@/service-worker/web-request-interceptor.ts";
 import { getOpenerTabId } from "@/shared/chrome-tabs.ts";
 
 export function registerTracingTerminatedHandler(
@@ -64,6 +68,7 @@ export async function startTracing(tabId: number): Promise<void | Error> {
     return saveError;
   }
 
+  startWebRequestRecording(tabId);
   const startError = await startTabTracing(tabId);
   if (startError) {
     const endError = await endTracing();
@@ -71,6 +76,27 @@ export async function startTracing(tabId: number): Promise<void | Error> {
       console.warn("Failed to save the tracing stopped event:", { error: endError });
     }
     return startError;
+  }
+}
+
+// A restart of the service worker drops the listeners, and the tracing goes on.
+export async function resumeWebRequestRecording(): Promise<void> {
+  const tracing = await isTracing();
+  if (tracing instanceof Error) {
+    console.warn("Failed to tell whether tracing is in progress:", { error: tracing });
+    return;
+  } else if (!tracing) {
+    return;
+  }
+
+  const recordedTabTracings = await getRecordedTabTracings();
+  if (recordedTabTracings instanceof Error) {
+    console.warn("Failed to get the recorded tab tracings:", { error: recordedTabTracings });
+    return;
+  }
+  const parentTabTracing = recordedTabTracings.find((t) => t.openerTabId === undefined);
+  if (parentTabTracing !== undefined) {
+    startWebRequestRecording(parentTabTracing.tabId);
   }
 }
 
@@ -211,6 +237,7 @@ export async function stopTracing(tabId: number): Promise<void | Error> {
 }
 
 async function endTracing(): Promise<void | Error> {
+  stopWebRequestRecording();
   const saveError = await saveTracingLifecycleEvent(newTracingStoppedEvent());
   await releaseStrayPredictedAttaches();
   return saveError;

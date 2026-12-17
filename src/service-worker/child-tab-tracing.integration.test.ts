@@ -5,9 +5,10 @@
 
 import type Protocol from "devtools-protocol";
 import { describe, expect, it, vi } from "vitest";
-import { installServiceWorkerEnvironment } from "@/test-support/service-worker-environment.ts";
-
-declare function setImmediate(callback: () => void): unknown;
+import {
+  drainTracingControl,
+  installServiceWorkerEnvironment,
+} from "@/test-support/service-worker-environment.ts";
 
 const parentTabId = 1;
 const childTabId = 2;
@@ -39,7 +40,6 @@ async function setUpServiceWorker() {
     await import("@/core/tracing/tracing-event-repository.ts");
   const { findHttpRequestByFetchRequestId } =
     await import("@/core/http/http-message-repository.ts");
-  const { runTracingControl } = await import("@/service-worker/tracing-control-serializer.ts");
   const { isTabTracingTerminated } = await import("@/core/tracing/tab-tracing-query.ts");
 
   const terminatedTabIds: number[] = [];
@@ -47,15 +47,6 @@ async function setUpServiceWorker() {
     terminatedTabIds.push(tabId);
   });
   expect(subscribeError).toBeUndefined();
-
-  // Waits until the tracing controls that are queued, and the ones they queue, have finished.
-  // setImmediate, unlike setTimeout(0), is not delayed to 1 ms, which made the order tests slow.
-  async function drain() {
-    for (let i = 0; i < 2; i++) {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      await runTracingControl(async () => {});
-    }
-  }
 
   async function attachedTabIds() {
     const targets = await fake.chrome.debugger.getTargets();
@@ -111,7 +102,7 @@ async function setUpServiceWorker() {
     startMonitoring,
     stopMonitoring,
     ongoingTracingSessionId,
-    drain,
+    drain: drainTracingControl,
     attachedTabIds,
     lifecycleEvents,
     lifecycleEventsOf,

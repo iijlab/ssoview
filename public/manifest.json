@@ -9,7 +9,8 @@
     "48": "images/icon48.png",
     "128": "images/icon128.png"
   },
-  "permissions": ["debugger", "downloads", "sidePanel", "storage"],
+  "permissions": ["debugger", "downloads", "sidePanel", "storage", "webRequest"],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "action": {
     "default_icon": {
       "16": "images/icon16.png",

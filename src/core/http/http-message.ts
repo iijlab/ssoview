@@ -15,12 +15,19 @@ export function isHttpMessage(u: unknown): u is HttpMessage {
   return isHttpRequest(u) || isHttpResponse(u);
 }
 
+export type HttpCaptureMechanism = "Fetch" | "WebRequest";
+
+function isHttpCaptureMechanism(u: unknown): u is HttpCaptureMechanism {
+  return u === "Fetch" || u === "WebRequest";
+}
+
 type HttpMessageBase = {
   id: string;
   observedAt: string;
   httpTransactionId: string;
   tracingSessionId: string;
   tabId?: number;
+  capturedBy?: HttpCaptureMechanism;
   fetchRequestId?: Protocol.Fetch.RequestId;
   url: string;
   method: string;
@@ -36,6 +43,7 @@ function isHttpMessageBase(u: unknown): u is HttpMessageBase {
     typeof u.httpTransactionId === "string" &&
     typeof u.tracingSessionId === "string" &&
     (typeof u.tabId === "number" || u.tabId === undefined) &&
+    (isHttpCaptureMechanism(u.capturedBy) || u.capturedBy === undefined) &&
     (typeof u.fetchRequestId === "string" || u.fetchRequestId === undefined) &&
     typeof u.url === "string" &&
     typeof u.method === "string" &&
@@ -129,6 +137,7 @@ export function newHttpRequest(
     httpTransactionId: uuidv7(),
     tracingSessionId,
     tabId,
+    capturedBy: "Fetch",
     fetchRequestId: requestPausedEvent.requestId,
     url: requestPausedEvent.request.url,
     method: requestPausedEvent.request.method,
@@ -161,6 +170,7 @@ export function newHttpResponse(
     httpTransactionId: httpRequest.httpTransactionId,
     tracingSessionId,
     tabId,
+    capturedBy: "Fetch",
     fetchRequestId: requestPausedEvent.requestId,
     url: requestPausedEvent.request.url,
     method: requestPausedEvent.request.method,
@@ -178,6 +188,10 @@ function extractRequestBody(request: Protocol.Network.Request): string {
   return request.postDataEntries
     .flatMap((e) => (e.bytes !== undefined ? [Base64.decode(e.bytes)] : []))
     .join("");
+}
+
+export function isRedirectStatusCode(statusCode: number): boolean {
+  return 300 <= statusCode && statusCode < 400;
 }
 
 export function getHeaderValue(httpMessage: HttpMessage, key: string): string | undefined {

@@ -7,11 +7,16 @@ import type Protocol from "devtools-protocol";
 import {
   type HttpRequest,
   type HttpResponse,
+  isRedirectStatusCode,
   newHttpRequest,
   newHttpResponse,
 } from "@/core/http/http-message.ts";
 import { findHttpRequestByFetchRequestId } from "@/core/http/http-message-repository.ts";
 import { getOngoingTracingSessionId } from "@/core/tracing/tracing-state-query.ts";
+import {
+  getWebRequestRecording,
+  cedeRequestToFetch,
+} from "@/service-worker/web-request-interceptor.ts";
 import { isObject } from "@/shared/type-guard.ts";
 
 export type CaptureTarget = {
@@ -60,7 +65,15 @@ function onFetchRequestPausedEvent(
     return;
   }
 
-  (async (tabId: number, requestPausedEvent: Protocol.Fetch.RequestPausedEvent) => {
+  const tabId = source.tabId;
+  const requestPausedEvent = params;
+  // Both run before any await, so that they hold for the order in which the events arrived.
+  if (!requestPausedEvent.responseStatusCode) {
+    cedeRequestToFetch(tabId, requestPausedEvent.request.method, requestPausedEvent.request.url);
+  }
+  const webRequestRecording = getWebRequestRecording(tabId);
+
+  (async () => {
     const isHttpUrl = requestPausedEvent.request.url.startsWith("http");
 
     const ongoingTracingSessionId = await getOngoingTracingSessionId();
@@ -78,6 +91,7 @@ function onFetchRequestPausedEvent(
     // Determine request or response stage based on the presence of status code
     if (!requestPausedEvent.responseStatusCode) {
       if (isHttpUrl && tracingSessionId) {
+        await webRequestRecording;
         await onHttpRequestIntercepted(
           tabId,
           newHttpRequest(tracingSessionId, tabId, requestPausedEvent),
@@ -97,6 +111,7 @@ function onFetchRequestPausedEvent(
       }
     } else {
       if (isHttpUrl && tracingSessionId) {
+        await webRequestRecording;
         const pairedHttpRequest = await findHttpRequestByFetchRequestId(
           tracingSessionId,
           tabId,
@@ -139,7 +154,7 @@ function onFetchRequestPausedEvent(
         console.error("Failed to send Fetch.continueResponse command:", err);
       }
     }
-  })(source.tabId, params).catch((err) => {
+  })().catch((err) => {
     console.error("Unexpected error in Fetch.requestPaused event:", { error: err });
   });
 }
@@ -165,8 +180,7 @@ async function getGetResponseBodyResponse(
 function isRedirectResponse(requestPausedEvent: Protocol.Fetch.RequestPausedEvent): boolean {
   return (
     requestPausedEvent.responseStatusCode !== undefined &&
-    300 <= requestPausedEvent.responseStatusCode &&
-    requestPausedEvent.responseStatusCode < 400
+    isRedirectStatusCode(requestPausedEvent.responseStatusCode)
   );
 }
 

@@ -419,6 +419,30 @@ describe("HTTP details", () => {
     expect(section.getByText("The body of a redirect response is not captured.")).toBeTruthy();
   });
 
+  it("shows that the body was not recorded for a response other than a redirect", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const response = flowData.httpMessages[3]!;
+    if (response.type !== "Response") throw new Error("Expected a response");
+    response.body = undefined;
+    const { content } = await renderReportPage(flowData);
+
+    const { section } = getHttpDetailsSection(content, 4);
+    expect(section.getByText("200")).toBeTruthy();
+    expect(section.getByText("The body was not recorded.")).toBeTruthy();
+    expect(section.queryByText("The body of a redirect response is not captured.")).toBeNull();
+  });
+
+  it("shows that the body was not recorded for a request", async () => {
+    const flowData = await buildSampleFlowData(null);
+    const request = flowData.httpMessages[4]!;
+    request.body = undefined;
+    const { content } = await renderReportPage(flowData);
+
+    const { section } = getHttpDetailsSection(content, 5);
+    expect(section.getByText("The body was not recorded.")).toBeTruthy();
+    expect(section.queryByText("The body of a redirect response is not captured.")).toBeNull();
+  });
+
   it("shows one of the HTTP messages recorded for the same slot", async () => {
     const flowData = await buildSampleFlowData(null);
     const first = flowData.httpMessages[0]!;
@@ -781,14 +805,14 @@ describe("SAML details", () => {
     const causeXml = "<Cause><![CDATA[a><b]]></Cause>";
     const spaceOnlyXml = "<Space> </Space>";
     const quotedGreaterThanXml = '<Quoted value="1>2"/>';
-    const nonAsciiChildXml = "<子>値</子>";
+    const nonAsciiChildXml = "<Élément>€</Élément>";
     const mixedText = "foo<![CDATA[x]]>bar";
     const ideographicSpace = "\u3000";
     const responseXml = samlFailureResponseXmlRaw
       .trim()
       .replace(
         "</samlp:Status>",
-        `${statusMessageXml}${commentXml}<samlp:StatusDetail>${causeXml}${spaceOnlyXml}${quotedGreaterThanXml}<名前>${nonAsciiChildXml}</名前><Mixed>${mixedText}<Child/></Mixed>${ideographicSpace}</samlp:StatusDetail></samlp:Status>`,
+        `${statusMessageXml}${commentXml}<samlp:StatusDetail>${causeXml}${spaceOnlyXml}${quotedGreaterThanXml}<Événement>${nonAsciiChildXml}</Événement><Mixed>${mixedText}<Child/></Mixed>${ideographicSpace}</samlp:StatusDetail></samlp:Status>`,
       );
     const { content } = await renderReportPage(await buildSampleFlowData("failure", responseXml));
 
@@ -799,7 +823,7 @@ describe("SAML details", () => {
     expect(lines).toContain(causeXml);
     expect(lines).toContain(spaceOnlyXml);
     expect(lines).toContain(quotedGreaterThanXml);
-    expect(lines).toContain("<名前>");
+    expect(lines).toContain("<Événement>");
     expect(lines).toContain(nonAsciiChildXml);
     expect(lines).toContain(mixedText);
     expect(xml).toContain(ideographicSpace);

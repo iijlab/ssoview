@@ -18,11 +18,13 @@ import {
   registerSidePanelOpenHandler,
 } from "@/service-worker/side-panel.ts";
 import { registerMaxTabIdRecorder } from "@/service-worker/max-tab-id-recorder.ts";
+import { registerWebRequestHandlers } from "@/service-worker/web-request-interceptor.ts";
 import { runTracingControl } from "@/service-worker/tracing-control-serializer.ts";
 import {
   isTabToCapture,
   registerTracingTerminatedHandler,
   releaseIfStillNotToCapture,
+  resumeWebRequestRecording,
   traceOrReleaseCreatedTab,
   startTracing,
   stopTracing,
@@ -55,6 +57,11 @@ function init() {
           console.warn("Failed to release the tab:", { tabId, error: releaseError });
         }
       }),
+  });
+
+  registerWebRequestHandlers(handleHttpRequestIntercepted, handleHttpResponseIntercepted);
+  runTracingControl(resumeWebRequestRecording).catch((err) => {
+    console.error("Unexpected error in resuming webRequest recording:", { error: err });
   });
 
   registerMaxTabIdRecorder();

@@ -54,18 +54,23 @@ export function requestEvent(
   };
 }
 
-export async function buildScenario({
-  samlRequestXml = authnRequestXml,
-  samlResponseXml = responseXml,
-  requestIdSuffix = "",
-} = {}) {
+// The IdP URL that carries the AuthnRequest in the HTTP-Redirect binding.
+export async function makeIdpUrl(samlRequestXml: string): Promise<string> {
   const compressed = new Blob([samlRequestXml])
     .stream()
     .pipeThrough(new CompressionStream("deflate-raw"));
   const encodedRequest = Base64.fromUint8Array(
     new Uint8Array(await new Response(compressed).arrayBuffer()),
   );
-  const idpUrl = `https://idp.example.com/sso?${new URLSearchParams({ SAMLRequest: encodedRequest })}`;
+  return `https://idp.example.com/sso?${new URLSearchParams({ SAMLRequest: encodedRequest })}`;
+}
+
+export async function buildScenario({
+  samlRequestXml = authnRequestXml,
+  samlResponseXml = responseXml,
+  requestIdSuffix = "",
+} = {}) {
+  const idpUrl = await makeIdpUrl(samlRequestXml);
   const postBody = new URLSearchParams({ SAMLResponse: Base64.encode(samlResponseXml) }).toString();
   const loginHtml = `<form method="post" action="https://sp.example.com/acs"><input name="SAMLResponse" value="${Base64.encode(samlResponseXml)}"></form>`;
   const resourceHtml = "<html><body>Signed in</body></html>";
@@ -166,15 +171,16 @@ export async function setUpServiceWorker({
 export async function emitAndWaitForContinuation(
   fake: ReturnType<typeof installFakeChrome>,
   event: Protocol.Fetch.RequestPausedEvent,
+  pausedTabId = tabId,
 ) {
   const method =
     event.responseStatusCode === undefined ? "Fetch.continueRequest" : "Fetch.continueResponse";
   const sentBefore = fake.chrome.debugger.sendCommand.mock.calls.length;
-  fake.emitRequestPaused(tabId, event);
+  fake.emitRequestPaused(pausedTabId, event);
   await vi.waitFor(
     () => {
       expect(fake.chrome.debugger.sendCommand.mock.calls.slice(sentBefore)).toContainEqual([
-        { tabId },
+        { tabId: pausedTabId },
         method,
         expect.objectContaining({ requestId: event.requestId }),
       ]);

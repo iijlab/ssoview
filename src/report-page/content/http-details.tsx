@@ -3,7 +3,7 @@
  * @license BSD-3-Clause
  */
 
-import { type HttpMessage } from "@/core/http/http-message.ts";
+import { type HttpMessage, isRedirectStatusCode } from "@/core/http/http-message.ts";
 import {
   buildHttpMessageDetails,
   type HttpRequestDetails,
@@ -59,7 +59,10 @@ export function HttpDetails({ httpMessage, sequenceNumber }: HttpDetailsProps) {
         <div className="rounded-lg border border-gray-800 bg-gray-900 p-4">
           {httpMessageDetails.body === undefined ? (
             <p className="text-sm text-gray-400">
-              The body of a redirect response is not captured.
+              {httpMessageDetails.kind === "response" &&
+              isRedirectStatusCode(httpMessageDetails.statusCode)
+                ? "The body of a redirect response is not captured."
+                : "The body was not recorded."}
             </p>
           ) : (
             <pre className="font-mono text-sm wrap-anywhere whitespace-pre-wrap">

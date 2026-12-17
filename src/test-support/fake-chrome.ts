@@ -21,6 +21,71 @@ type SidePanelClosedListener = (info: chrome.sidePanel.PanelClosedInfo) => void;
 
 type TabCreatedListener = (tab: { id?: number; openerTabId?: number }) => void;
 
+type WebRequestEventName =
+  | "onBeforeRequest"
+  | "onSendHeaders"
+  | "onBeforeRedirect"
+  | "onResponseStarted"
+  | "onErrorOccurred";
+
+type WebRequestFilter = { urls: string[]; types?: string[]; tabId?: number };
+
+type WebRequestListener = (details: Record<string, unknown>) => void;
+
+type WebRequestRegistration = {
+  listener: WebRequestListener;
+  filter: WebRequestFilter;
+  extraInfoSpec: string[];
+};
+
+// What each event takes in extraInfoSpec. "blocking" is left out, as the extension has no
+// webRequestBlocking permission.
+const webRequestExtraInfoSpecs: Record<WebRequestEventName, string[]> = {
+  onBeforeRequest: ["requestBody", "extraHeaders"],
+  onSendHeaders: ["requestHeaders", "extraHeaders"],
+  onBeforeRedirect: ["responseHeaders", "extraHeaders"],
+  onResponseStarted: ["responseHeaders", "extraHeaders"],
+  onErrorOccurred: ["extraHeaders"],
+};
+
+// The fields that a listener gets only when extraInfoSpec asks for them.
+const webRequestOptionalFields = ["requestBody", "requestHeaders", "responseHeaders"];
+
+// What a test gives to emitWebRequest. The fake fills in the fields that Chrome always sets.
+export type WebRequestInput = {
+  requestId: string;
+  tabId: number;
+  url: string;
+  method?: string;
+  type?: string;
+  documentLifecycle?: string;
+  requestBody?: unknown;
+  requestHeaders?: chrome.webRequest.HttpHeader[];
+  statusCode?: number;
+  responseHeaders?: chrome.webRequest.HttpHeader[];
+  redirectUrl?: string;
+  error?: string;
+};
+
+function matchesUrlPattern(url: string, pattern: string): boolean {
+  const match = /^(\*|https?):\/\/([^/]*)(\/.*)$/.exec(pattern);
+  const parsed = URL.parse(url);
+  if (match === null || parsed === null) {
+    return false;
+  }
+  const [, scheme, host, path] = match;
+  const escapedPath = path!.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*");
+  return (
+    (scheme === "*"
+      ? ["http:", "https:"].includes(parsed.protocol)
+      : `${scheme}:` === parsed.protocol) &&
+    (host === "*" ||
+      parsed.hostname === host ||
+      (host!.startsWith("*.") && parsed.hostname.endsWith(host!.slice(1)))) &&
+    new RegExp(`^${escapedPath}$`).test(parsed.pathname + parsed.search)
+  );
+}
+
 function toJsonValue(value: unknown): unknown {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
@@ -40,6 +105,39 @@ export function installFakeChrome() {
   const closedTabs = new Set<number>();
   const openerTabIds = new Map<number, number>();
   const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
+  const webRequestRegistrations: Record<WebRequestEventName, WebRequestRegistration[]> = {
+    onBeforeRequest: [],
+    onSendHeaders: [],
+    onBeforeRedirect: [],
+    onResponseStarted: [],
+    onErrorOccurred: [],
+  };
+
+  const newWebRequestEvent = (name: WebRequestEventName) => ({
+    addListener: (
+      listener: WebRequestListener,
+      filter: WebRequestFilter,
+      extraInfoSpec: string[] = [],
+    ) => {
+      // Like Chrome, an event does not take a filter without urls, nor an option it does not know.
+      if (!Array.isArray(filter?.urls)) {
+        throw new Error("Invalid value for argument 2. Property 'urls': Value must be an array.");
+      }
+      for (const option of extraInfoSpec) {
+        if (!webRequestExtraInfoSpecs[name].includes(option)) {
+          throw new Error(`Invalid value for argument 3. Unexpected '${option}'.`);
+        }
+      }
+      webRequestRegistrations[name].push({ listener, filter, extraInfoSpec });
+    },
+    removeListener: (listener: WebRequestListener) => {
+      webRequestRegistrations[name] = webRequestRegistrations[name].filter(
+        (registration) => registration.listener !== listener,
+      );
+    },
+    hasListener: (listener: WebRequestListener) =>
+      webRequestRegistrations[name].some((registration) => registration.listener === listener),
+  });
 
   const fakeChrome = {
     storage: {
@@ -144,6 +242,13 @@ export function installFakeChrome() {
         },
       ),
     },
+    webRequest: {
+      onBeforeRequest: newWebRequestEvent("onBeforeRequest"),
+      onSendHeaders: newWebRequestEvent("onSendHeaders"),
+      onBeforeRedirect: newWebRequestEvent("onBeforeRedirect"),
+      onResponseStarted: newWebRequestEvent("onResponseStarted"),
+      onErrorOccurred: newWebRequestEvent("onErrorOccurred"),
+    },
     action: {
       onClicked: { addListener: vi.fn() },
       setIcon: vi.fn((_details: unknown, callback: () => void) => callback()),
@@ -201,9 +306,55 @@ export function installFakeChrome() {
     openerTabIds.set(tabId, openerTabId);
   };
 
+  // Like Chrome, a listener gets the event only when the filter lets it through, and gets the
+  // request body and the headers only when it asked for them. Without extraHeaders, Chrome also
+  // leaves out some headers, which the fake does only for the cookies.
+  function emitWebRequest(name: WebRequestEventName, input: WebRequestInput) {
+    const details: Record<string, unknown> = {
+      method: "GET",
+      type: "main_frame",
+      documentLifecycle: "active",
+      frameId: 0,
+      parentFrameId: -1,
+      frameType: "outermost_frame",
+      timeStamp: Date.now(),
+      ...input,
+    };
+    for (const { listener, filter, extraInfoSpec } of webRequestRegistrations[name]) {
+      if (
+        !filter.urls.some((pattern) => matchesUrlPattern(input.url, pattern)) ||
+        (filter.types !== undefined && !filter.types.includes(details.type as string)) ||
+        (filter.tabId !== undefined && filter.tabId !== input.tabId)
+      ) {
+        continue;
+      }
+      const delivered = structuredClone(details);
+      for (const field of webRequestOptionalFields) {
+        if (!extraInfoSpec.includes(field)) {
+          delete delivered[field];
+        }
+      }
+      if (!extraInfoSpec.includes("extraHeaders")) {
+        for (const [field, restricted] of [
+          ["requestHeaders", "cookie"],
+          ["responseHeaders", "set-cookie"],
+        ] as const) {
+          const headers = delivered[field] as chrome.webRequest.HttpHeader[] | undefined;
+          if (headers !== undefined) {
+            delivered[field] = headers.filter((header) => header.name.toLowerCase() !== restricted);
+          }
+        }
+      }
+      listener(delivered);
+    }
+  }
+
   return {
     chrome: fakeChrome,
     responseBodies,
+    emitWebRequest,
+    webRequestListenerCount: () =>
+      Object.values(webRequestRegistrations).reduce((count, list) => count + list.length, 0),
     emitRequestPaused(tabId: number, event: Protocol.Fetch.RequestPausedEvent) {
       if (!fetchEnabledTabs.has(tabId) || debuggerListeners.length === 0) {
         throw new Error("No debugger listener with Fetch enabled");
@@ -244,6 +395,22 @@ export function installFakeChrome() {
     // does this.
     detachWithTabOpen(tabId: number) {
       detachFromOutside(tabId, "target_closed");
+    },
+    // Like Chrome, a restart of the service worker drops every listener. The debugger stays
+    // attached and the session storage stays.
+    dropListeners() {
+      for (const listeners of [
+        messageListeners,
+        debuggerListeners,
+        detachListeners,
+        sidePanelClosedListeners,
+        tabCreatedListeners,
+      ]) {
+        listeners.length = 0;
+      }
+      for (const name of Object.keys(webRequestRegistrations) as WebRequestEventName[]) {
+        webRequestRegistrations[name] = [];
+      }
     },
     // Like Chrome, detaching from the debugger banner detaches every tab the extension is
     // debugging.
