@@ -7,6 +7,7 @@ import { publishSsoFlowUpdatedEvent } from "@/application/sso-flow-updated-event
 import { registerStartTracingCommandHandler } from "@/application/start-tracing-command.ts";
 import { registerStopTracingCommandHandler } from "@/application/stop-tracing-command.ts";
 import { publishTracingTerminatedEvent } from "@/application/tracing-terminated-event.ts";
+import { type HttpRequest, type HttpResponse } from "@/core/http/http-message.ts";
 import { ingestHttpRequestForSaml, ingestHttpResponseForSaml } from "@/core/sso/saml-ingestor.ts";
 import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import { BadgeColor, hideBadge, showBadge } from "@/service-worker/action-icon.ts";
@@ -32,30 +33,7 @@ function init() {
     runTracingControl(() => handleStopTracingCommand(tabId)),
   );
 
-  registerHttpInterceptionHandlers(
-    async (tabId, httpRequest) => {
-      const ssoTraceId = await ingestHttpRequestForSaml(httpRequest);
-      if (ssoTraceId instanceof Error) {
-        console.warn("Failed to process HTTP request:", ssoTraceId);
-      } else if (ssoTraceId !== undefined) {
-        const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
-        if (publishError) {
-          console.warn("Failed to publish SSO flow updated event:", publishError);
-        }
-      }
-    },
-    async (tabId, httpResponse, pairedHttpRequest) => {
-      const ssoTraceId = await ingestHttpResponseForSaml(httpResponse, pairedHttpRequest);
-      if (ssoTraceId instanceof Error) {
-        console.warn("Failed to process HTTP response:", ssoTraceId);
-      } else if (ssoTraceId !== undefined) {
-        const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
-        if (publishError) {
-          console.warn("Failed to publish SSO flow updated event:", publishError);
-        }
-      }
-    },
-  );
+  registerHttpInterceptionHandlers(handleHttpRequestIntercepted, handleHttpResponseIntercepted);
 
   registerTracingTerminatedHandler(async (tabId) => {
     hideBadge();
@@ -100,6 +78,37 @@ function init() {
 
   if (import.meta.env.MODE === "development") {
     registerDevCommands();
+  }
+}
+
+async function handleHttpRequestIntercepted(
+  tabId: number,
+  httpRequest: HttpRequest,
+): Promise<void> {
+  const ssoTraceId = await ingestHttpRequestForSaml(httpRequest);
+  if (ssoTraceId instanceof Error) {
+    console.warn("Failed to process HTTP request:", ssoTraceId);
+  } else if (ssoTraceId !== undefined) {
+    const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
+    if (publishError) {
+      console.warn("Failed to publish SSO flow updated event:", publishError);
+    }
+  }
+}
+
+async function handleHttpResponseIntercepted(
+  tabId: number,
+  httpResponse: HttpResponse,
+  pairedHttpRequest: HttpRequest,
+): Promise<void> {
+  const ssoTraceId = await ingestHttpResponseForSaml(httpResponse, pairedHttpRequest);
+  if (ssoTraceId instanceof Error) {
+    console.warn("Failed to process HTTP response:", ssoTraceId);
+  } else if (ssoTraceId !== undefined) {
+    const publishError = await publishSsoFlowUpdatedEvent(tabId, ssoTraceId);
+    if (publishError) {
+      console.warn("Failed to publish SSO flow updated event:", publishError);
+    }
   }
 }
 
