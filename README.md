@@ -1,12 +1,9 @@
 # SSOView
 
-SSOView is a browser extension that visualizes the Single Sign-On process.
+SSOView is a Chrome extension for inspecting single sign-on (SSO) flows.
+It detects SSO flows and shows the messages exchanged.
 
-## ⚠️ Not Ready for Use
-
-This project is in early development.
-Installation and usage are not yet straightforward, and no documentation is available at this time.
-We will improve these in the future.
+Currently, only SAML is supported.
 
 ## Known issues
 
