@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(console, "warn");
   detachListeners.length = 0;
-  sendCommand.mockReset();
+  sendCommand.mockReset().mockResolvedValue(undefined);
   getTargets.mockReset().mockResolvedValue([]);
   attach.mockReset();
   detach.mockReset();
@@ -148,17 +148,41 @@ describe("startDebugging", () => {
 describe("startChildTabDebugging", () => {
   const alreadyAttached = "Another debugger is already attached to the tab with id: 2.";
 
-  it("attaches and enables Fetch but not Page", async () => {
+  it("attaches and enables Fetch and Network but not Page", async () => {
     const result = await startChildTabDebugging(2);
 
     expect(result).toBeUndefined();
     expect(attach).toHaveBeenCalledExactlyOnceWith({ tabId: 2 }, "1.3");
     expect(sendCommand.mock.calls).toEqual([
       [{ tabId: 2 }, "Fetch.enable", { patterns: [{ resourceType: "Document" }] }],
+      [{ tabId: 2 }, "Network.enable"],
     ]);
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ type: "DebuggingStarted", tabId: 2 }),
     );
+  });
+
+  it("does not wait for the answer to Network.enable, which Chrome can hold during a navigation", async () => {
+    sendCommand.mockImplementation((_target: unknown, method: string) =>
+      method === "Network.enable" ? new Promise(() => {}) : Promise.resolve(),
+    );
+
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toBeUndefined();
+  });
+
+  it("starts although Network cannot be enabled", async () => {
+    sendCommand.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === "Network.enable") {
+        throw new Error("error");
+      }
+    });
+
+    const result = await startChildTabDebugging(2);
+
+    expect(result).toBeUndefined();
+    expect(detach).not.toHaveBeenCalled();
   });
 
   it("takes over the predicted attach without attaching again", async () => {
@@ -168,9 +192,10 @@ describe("startChildTabDebugging", () => {
 
     expect(result).toBeUndefined();
     expect(attach).not.toHaveBeenCalled();
-    expect(sendCommand).toHaveBeenCalledExactlyOnceWith({ tabId: 2 }, "Fetch.enable", {
-      patterns: [{ resourceType: "Document" }],
-    });
+    expect(sendCommand.mock.calls).toEqual([
+      [{ tabId: 2 }, "Fetch.enable", { patterns: [{ resourceType: "Document" }] }],
+      [{ tabId: 2 }, "Network.enable"],
+    ]);
     expect(detach).not.toHaveBeenCalled();
     expect(saveTracingLifecycleEvent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ type: "DebuggingStarted", tabId: 2 }),

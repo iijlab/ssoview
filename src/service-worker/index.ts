@@ -13,6 +13,7 @@ import { getRecordedTabTracings } from "@/core/tracing/tracing-state-query.ts";
 import { BadgeColor, hideBadge, showBadge } from "@/service-worker/action-icon.ts";
 import { registerDevCommands } from "@/service-worker/dev-commands.ts";
 import { registerHttpInterceptionHandlers } from "@/service-worker/http-message-interceptor.ts";
+import { registerResponseBodyHandlers } from "@/service-worker/response-body-collector.ts";
 import {
   registerSidePanelCloseHandler,
   registerSidePanelOpenHandler,
@@ -60,6 +61,7 @@ function init() {
   });
 
   registerWebRequestHandlers(handleHttpRequestIntercepted, handleHttpResponseIntercepted);
+  registerResponseBodyHandlers();
   runTracingControl(resumeWebRequestRecording).catch((err) => {
     console.error("Unexpected error in resuming webRequest recording:", { error: err });
   });

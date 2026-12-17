@@ -96,6 +96,7 @@ export function installFakeChrome() {
   const otherDebuggerTabs = new Set<number>();
   // Like Chrome, requests pause only after Fetch.enable on the current attachment.
   const fetchEnabledTabs = new Set<number>();
+  const networkEnabledTabs = new Set<number>();
   const messageListeners: MessageListener[] = [];
   const debuggerListeners: DebuggerListener[] = [];
   const detachListeners: DetachListener[] = [];
@@ -105,6 +106,8 @@ export function installFakeChrome() {
   const closedTabs = new Set<number>();
   const openerTabIds = new Map<number, number>();
   const responseBodies = new Map<string, Protocol.Fetch.GetResponseBodyResponse>();
+  const networkAnswers = new Map<string, () => Promise<unknown>>();
+  const toNetworkAnswerKey = (method: string, requestId: string) => `${method} ${requestId}`;
   const webRequestRegistrations: Record<WebRequestEventName, WebRequestRegistration[]> = {
     onBeforeRequest: [],
     onSendHeaders: [],
@@ -200,6 +203,7 @@ export function installFakeChrome() {
           throw new Error(`Debugger is not attached to the tab with id: ${tabId}.`);
         }
         fetchEnabledTabs.delete(tabId);
+        networkEnabledTabs.delete(tabId);
         // Explicit detach does not fire onDetach.
       }),
       getTargets: async () =>
@@ -226,6 +230,22 @@ export function installFakeChrome() {
               return;
             case "Page.enable":
               return;
+            case "Network.enable":
+              networkEnabledTabs.add(tabId);
+              return;
+            case "Network.disable":
+              networkEnabledTabs.delete(tabId);
+              return;
+            case "Network.streamResourceContent":
+            case "Network.getResponseBody": {
+              const answer = networkAnswers.get(
+                toNetworkAnswerKey(method, params?.requestId ?? ""),
+              );
+              if (answer === undefined) {
+                throw new Error(`${method} failed for ${params?.requestId}`);
+              }
+              return await answer();
+            }
             case "Fetch.continueRequest":
             case "Fetch.continueResponse":
               return;
@@ -289,6 +309,7 @@ export function installFakeChrome() {
       return;
     }
     fetchEnabledTabs.delete(tabId);
+    networkEnabledTabs.delete(tabId);
     for (const listener of detachListeners) {
       listener({ tabId }, reason);
     }
@@ -363,10 +384,28 @@ export function installFakeChrome() {
         listener({ tabId }, "Fetch.requestPaused", structuredClone(event));
       }
     },
+    answerNetworkCommand(
+      method: "Network.streamResourceContent" | "Network.getResponseBody",
+      requestId: string,
+      answer: () => Promise<unknown>,
+    ) {
+      networkAnswers.set(toNetworkAnswerKey(method, requestId), answer);
+    },
+    isNetworkEnabled: (tabId: number) => networkEnabledTabs.has(tabId),
+    // Like Chrome, the events come only while Network is enabled.
+    emitNetworkEvent(tabId: number, method: string, params: object) {
+      if (!networkEnabledTabs.has(tabId)) {
+        return;
+      }
+      for (const listener of debuggerListeners) {
+        listener({ tabId }, method, structuredClone(params));
+      }
+    },
     closeSidePanel,
     async attachAsPredicted(tabId: number) {
       await fakeChrome.debugger.attach({ tabId }, "1.3");
       await fakeChrome.debugger.sendCommand({ tabId }, "Fetch.enable");
+      await fakeChrome.debugger.sendCommand({ tabId }, "Network.enable");
     },
     attachOtherDebugger(tabId: number) {
       otherDebuggerTabs.add(tabId);

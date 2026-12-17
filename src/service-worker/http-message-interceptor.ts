@@ -14,6 +14,7 @@ import {
 } from "@/core/http/http-message.ts";
 import { findHttpRequestByFetchRequestId } from "@/core/http/http-message-repository.ts";
 import { getOngoingTracingSessionId } from "@/core/tracing/tracing-state-query.ts";
+import { giveUpResponseBodySoon } from "@/service-worker/response-body-collector.ts";
 import {
   getWebRequestRecording,
   cedeRequestToFetch,
@@ -68,13 +69,16 @@ function onFetchRequestPausedEvent(
 
   const tabId = source.tabId;
   const requestPausedEvent = params;
-  // Both run before any await, so that they hold for the order in which the events arrived.
+  // These run before any await, so that they hold for the order in which the events arrived.
   if (!requestPausedEvent.responseStatusCode) {
     cedeRequestToFetch(tabId, requestPausedEvent.request.method, requestPausedEvent.request.url);
   }
   const webRequestRecording = getWebRequestRecording(tabId);
+  giveUpResponseBodySoon(tabId);
 
   (async () => {
+    await webRequestRecording;
+
     const isHttpUrl = requestPausedEvent.request.url.startsWith("http");
 
     const ongoingTracingSessionId = await getOngoingTracingSessionId();
@@ -92,7 +96,6 @@ function onFetchRequestPausedEvent(
     // Determine request or response stage based on the presence of status code
     if (!requestPausedEvent.responseStatusCode) {
       if (isHttpUrl && tracingSessionId) {
-        await webRequestRecording;
         await onHttpRequestIntercepted(
           tabId,
           newHttpRequest(tracingSessionId, tabId, requestPausedEvent),
@@ -112,7 +115,6 @@ function onFetchRequestPausedEvent(
       }
     } else {
       if (isHttpUrl && tracingSessionId) {
-        await webRequestRecording;
         const pairedHttpRequest = await findHttpRequestByFetchRequestId(
           tracingSessionId,
           tabId,

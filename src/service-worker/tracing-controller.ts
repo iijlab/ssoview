@@ -12,6 +12,7 @@ import {
   isTracing,
   type RecordedTabTracing,
 } from "@/core/tracing/tracing-state-query.ts";
+import { cancelResponseBody } from "@/service-worker/response-body-collector.ts";
 import {
   registerTabTracingTerminatedHandler,
   startTabTracing,
@@ -29,6 +30,7 @@ export function registerTracingTerminatedHandler(
   registerTabTracingTerminatedHandler(async (tabId, openerTabId) => {
     if (openerTabId !== undefined) {
       // A child tab ended. The tracing goes on with the tabs that remain.
+      cancelResponseBody(tabId);
       return;
     }
 

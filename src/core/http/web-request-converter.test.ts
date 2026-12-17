@@ -167,7 +167,7 @@ describe("newHttpRequestFromWebRequest", () => {
 });
 
 describe("newHttpResponseFromWebRequest", () => {
-  it("records the status and the headers, with no body, in the transaction of the request", () => {
+  it("records the status, the headers and the body in the transaction of the request", () => {
     const httpRequest = {
       httpTransactionId: "tx-1",
       url: "https://sp.example.com/a",
@@ -179,8 +179,9 @@ describe("newHttpResponseFromWebRequest", () => {
       2,
       "2026-01-01T00:00:01.000Z",
       {
-        statusCode: 302,
-        responseHeaders: [{ name: "Location", value: "https://idp.example.com/" }],
+        statusCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "text/html" }],
+        body: "<p>a</p>",
       },
       httpRequest,
     );
@@ -194,9 +195,9 @@ describe("newHttpResponseFromWebRequest", () => {
       httpTransactionId: "tx-1",
       url: "https://sp.example.com/a",
       method: "GET",
-      statusCode: 302,
-      headers: [{ name: "Location", value: "https://idp.example.com/" }],
-      body: undefined,
+      statusCode: 200,
+      headers: [{ name: "Content-Type", value: "text/html" }],
+      body: "<p>a</p>",
     });
     expect(httpResponse).not.toHaveProperty("fetchRequestId");
   });

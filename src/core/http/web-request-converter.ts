@@ -39,12 +39,15 @@ export function newHttpRequestFromWebRequest(
   };
 }
 
-// webRequest cannot read the body of a response.
 export function newHttpResponseFromWebRequest(
   tracingSessionId: string,
   tabId: number,
   observedAt: string,
-  details: { statusCode: number; responseHeaders: chrome.webRequest.HttpHeader[] },
+  details: {
+    statusCode: number;
+    responseHeaders: chrome.webRequest.HttpHeader[];
+    body: string | undefined;
+  },
   httpRequest: HttpRequest,
 ): HttpResponse {
   return {
@@ -58,7 +61,7 @@ export function newHttpResponseFromWebRequest(
     url: httpRequest.url,
     method: httpRequest.method,
     headers: toHeaderEntries(details.responseHeaders),
-    body: undefined,
+    body: details.body,
     statusCode: details.statusCode,
   };
 }

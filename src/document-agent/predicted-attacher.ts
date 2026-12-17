@@ -44,11 +44,12 @@ export function registerPredictedAttachHandlers(): void {
   });
 }
 
-// The child tab starts its first navigation a few milliseconds after it is created. Fetch.enable
-// is sent without waiting for the attach, so that both reach the browser before the navigation.
+// The child tab starts its first navigation a few milliseconds after it is created. The commands
+// are sent without waiting for the attach, so that all reach the browser before the navigation.
 function tryAttachEarly(tabId: number): void {
   chrome.debugger.attach({ tabId }, debuggerProtocolVersion).catch(() => {});
   chrome.debugger
     .sendCommand({ tabId }, "Fetch.enable", { patterns: documentRequestPatterns })
     .catch(() => {});
+  chrome.debugger.sendCommand({ tabId }, "Network.enable").catch(() => {});
 }
