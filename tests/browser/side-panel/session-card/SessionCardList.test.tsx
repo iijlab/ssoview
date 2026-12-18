@@ -9,8 +9,8 @@ import { describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
-import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
+import { testSessionSummaries } from "@/tests/browser/lib/test-session-summaries.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 

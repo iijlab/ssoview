@@ -32,9 +32,4 @@ const formatRFC3339 = (date: Date | string) => {
   return formatRFC3339Date(date);
 };
 
-const timestamp = () => {
-  const ts = new Date().toISOString();
-  return ts.slice(0, -5) + "Z";
-};
-
-export { formatRFC3339, timestamp };
+export { formatRFC3339 };

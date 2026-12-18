@@ -8,7 +8,7 @@ import React from "react";
 import { Box, type SxProps } from "@mui/material";
 // side-panel
 import { SessionCard } from "@/side-panel/session-card/SessionCard.tsx";
-import { sessionSummaryToCardProps } from "@/side-panel/session-card/props.ts";
+import { sessionSummaryToCardProps } from "@/side-panel/session-card/session-summary-to-card-props.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 

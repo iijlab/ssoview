@@ -4,7 +4,7 @@
  */
 
 // target
-import { scrollbarSx, theme } from "@/side-panel/theme.ts";
+import { scrollbarSx, theme } from "@/side-panel/theme/theme.ts";
 // test
 import { describe, expect, test } from "vitest";
 

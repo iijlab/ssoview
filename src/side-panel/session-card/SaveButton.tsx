@@ -8,8 +8,8 @@ import React from "react";
 import { IconButton, type IconButtonOwnProps, Tooltip } from "@mui/material";
 import { FileDownload } from "@mui/icons-material";
 // side-panel
-import { useErrorNotification } from "@/side-panel/error-notification.ts";
-import { catchError } from "@/side-panel/catch-error.ts";
+import { useErrorNotification } from "@/side-panel/error/error-notification.ts";
+import { catchError } from "@/side-panel/error/catch-error.ts";
 // local
 import { dumpSessionArchive } from "@/common/services/session-archiver.ts";
 

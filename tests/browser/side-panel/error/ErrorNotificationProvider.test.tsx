@@ -3,7 +3,7 @@
  * @license BSD-3-Clause
  */
 
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
@@ -13,7 +13,7 @@ import {
   type ErrorNotification,
   type NotifyError,
   useErrorNotification,
-} from "@/side-panel/error-notification.ts";
+} from "@/side-panel/error/error-notification.ts";
 
 // Gives the test the notifyError function of the provider
 const Probe = ({ onNotify }: { onNotify: (notify: NotifyError) => void }) => {
@@ -38,7 +38,7 @@ const renderProvider = () => {
   };
 };
 
-describe("ErrorNotification", () => {
+describe("ErrorNotificationProvider", () => {
   test("Nothing is shown at first", async () => {
     renderProvider();
     // assert

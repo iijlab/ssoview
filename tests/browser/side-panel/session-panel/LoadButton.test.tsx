@@ -10,13 +10,13 @@ import { beforeEach, describe, expect, type MockInstance, onTestFinished, test, 
 import { act, render, screen, within } from "@testing-library/react";
 import React, { useState } from "react";
 
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
-import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
-import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
+import { testSessionSummaries } from "@/tests/browser/lib/test-session-summaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
-import { SidePanelState } from "@/side-panel/config.ts";
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { SidePanelState } from "@/side-panel/side-panel-state.ts";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 import { loadSessionArchive } from "@/common/services/session-archiver.ts";
 import { getSessionSummaries } from "@/common/services/session-manager.ts";
 

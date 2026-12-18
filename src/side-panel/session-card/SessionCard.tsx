@@ -8,9 +8,9 @@ import { Box, Card, CardActions, CardContent } from "@mui/material";
 // side-panel
 import { SaveButton } from "@/side-panel/session-card/SaveButton.tsx";
 import { RemoveButton } from "@/side-panel/session-card/RemoveButton.tsx";
-import type { SessionCardProps } from "@/side-panel/session-card/props.ts";
+import type { SessionCardProps } from "@/side-panel/session-card/session-summary-to-card-props.ts";
 import { EllipsisTooltip } from "@/side-panel/session-card/EllipsisTooltip.tsx";
-import { useErrorNotification } from "@/side-panel/error-notification.ts";
+import { useErrorNotification } from "@/side-panel/error/error-notification.ts";
 
 const SessionCardItem = ({ itemKey, itemVal }: { itemKey: string; itemVal: string }) => {
   return (

@@ -9,11 +9,11 @@ import { AppBar, Box, Tab, Tabs, Toolbar } from "@mui/material";
 // side-panel
 import { RecordPanel } from "@/side-panel/record-panel/RecordPanel.tsx";
 import { SessionPanel } from "@/side-panel/session-panel/SessionPanel.tsx";
-import { SidePanelState } from "@/side-panel/config.ts";
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
-import { SidePanelThemeProvider } from "@/side-panel/SidePanelThemeProvider.tsx";
-import { useErrorNotification } from "@/side-panel/error-notification.ts";
-import { catchError } from "@/side-panel/catch-error.ts";
+import { SidePanelState } from "@/side-panel/side-panel-state.ts";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
+import { SidePanelThemeProvider } from "@/side-panel/theme/SidePanelThemeProvider.tsx";
+import { useErrorNotification } from "@/side-panel/error/error-notification.ts";
+import { catchError } from "@/side-panel/error/catch-error.ts";
 // local
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import {

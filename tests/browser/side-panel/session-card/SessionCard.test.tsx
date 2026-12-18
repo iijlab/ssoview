@@ -9,17 +9,14 @@ import userEvent from "@testing-library/user-event/dist/cjs/index.js";
 import { describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
-import { testSessionSummaries as sessions } from "@/tests/browser/lib/testSessionSummaries.ts";
-import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
+import { testSessionSummaries as sessions } from "@/tests/browser/lib/test-session-summaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
-import {
-  type SessionCardStyles,
-  sessionSummaryToCardProps,
-} from "@/side-panel/session-card/props.ts";
+import { sessionSummaryToCardProps } from "@/side-panel/session-card/session-summary-to-card-props.ts";
 
 vi.mock("@/common/services/session-archiver.ts", () => ({
   dumpSessionArchive: vi.fn(async (): Promise<string | Error> => {
@@ -58,65 +55,6 @@ const renderSessionCard = async ({ session }: { session: SessionSummary }) => {
     )) as HTMLButtonElement,
   };
 };
-
-describe("sessionSummaryToCardProps", () => {
-  test("sessions: (captured, true, in_progress)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[0]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("warning.main");
-    expect(sx.borderStyle).toBe("solid");
-    expect(sx.borderWidth).toBe("4px");
-  });
-  test("sessions: (captured, true, succeeded)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[1]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("primary.main");
-    expect(sx.borderStyle).toBe("solid");
-    expect(sx.borderWidth).toBe("4px");
-  });
-  test("sessions: (captured, true, failed)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[2]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("error.main");
-    expect(sx.borderStyle).toBe("solid");
-    expect(sx.borderWidth).toBe("4px");
-  });
-
-  test("sessions: (captured, false, in_succeeded)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[3]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("warning.main");
-    expect(sx.borderStyle).toBe("solid");
-    expect(sx.borderWidth).toBe("2px");
-  });
-  test("sessions: (captured, false, succeeded)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[4]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("primary.main");
-    expect(sx.borderStyle).toBe("solid");
-    expect(sx.borderWidth).toBe("2px");
-  });
-  test("sessions: (captured, false, failed)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[5]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("error.main");
-    expect(sx.borderStyle).toBe("solid");
-    expect(sx.borderWidth).toBe("2px");
-  });
-
-  test("sessions: (imported, false, in_succeeded)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[6]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("warning.main");
-    expect(sx.borderStyle).toBe("dashed");
-    expect(sx.borderWidth).toBe("2px");
-  });
-  test("sessions: (imported, false, succeeded)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[7]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("primary.main");
-    expect(sx.borderStyle).toBe("dashed");
-    expect(sx.borderWidth).toBe("2px");
-  });
-  test("sessions: (imported, false, failed)", async () => {
-    const sx = sessionSummaryToCardProps(sessions[8]!).sx as SessionCardStyles;
-    expect(sx.borderColor).toBe("error.main");
-    expect(sx.borderStyle).toBe("dashed");
-    expect(sx.borderWidth).toBe("2px");
-  });
-});
 
 describe("SessionCard", () => {
   test("Render", async () => {

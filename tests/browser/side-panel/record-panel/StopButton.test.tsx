@@ -10,13 +10,13 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 
-import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
-import { SidePanelState } from "@/side-panel/config.ts";
+import { SidePanelState } from "@/side-panel/side-panel-state.ts";
 import { stopMonitoring } from "@/common/rpc.ts";
 import { getSessionSummaries } from "@/common/services/session-manager.ts";
 

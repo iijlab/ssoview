@@ -9,10 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
-import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 
-import { ErrorNotificationProvider } from "@/side-panel/ErrorNotification.tsx";
+import { ErrorNotificationProvider } from "@/side-panel/error/ErrorNotificationProvider.tsx";
 import { dumpSessionArchive } from "@/common/services/session-archiver.ts";
 
 vi.mock("@/common/services/session-archiver.ts", () => ({

@@ -10,9 +10,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { act, StrictMode } from "react";
 
-import { chrome } from "@/tests/browser/lib/vitest-chrome.ts";
-import { testSessionSummaries } from "@/tests/browser/lib/testSessionSummaries.ts";
-import { expectErrorNotification } from "@/tests/browser/lib/error-notification.ts";
+import { chrome } from "@/tests/browser/lib/chrome.ts";
+import { testSessionSummaries } from "@/tests/browser/lib/test-session-summaries.ts";
+import { expectErrorNotification } from "@/tests/browser/lib/expect-error-notification.ts";
 
 import type { SessionSummary } from "@/common/models/session-summary.ts";
 import {
